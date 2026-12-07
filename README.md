@@ -26,15 +26,15 @@
 
 ## Key Features
 
-- **Real-Time GPS Speedometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`) for handlebar mounts, keep-screen-on support, and live GPS accuracy status.
+- **Real-Time GPS Speedometer, Range & Inclinometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`), live estimated battery `%` and remaining range (`km`), road slope angle with 1-tap `0°` calibration, GPS elevation, and panel-vs-GPS speed deviation readout.
 - **Tesla-Inspired Dual Theme**: defaults to **Carbon Dark** (`#171A20`) for night riding with an instant switch to **Tesla White** (`#FFFFFF`) for bright daylight, paired with a single Electric Blue (`#3E6AE1`) accent.
-- **Background Route Recording (Start -> Stop)**: powered by an Android `ForegroundService` (`location`) so GPS coordinates keep recording when the screen is off or the phone is in your pocket.
+- **Background Route Recording (Start -> Stop)**: asks for starting battery `%` and riding mode (`Eco`, `Normal`, `Sport`), then records GPS coordinates via Android `ForegroundService` (`location`) even when the screen is off.
 - **Route Map & Reverse Geocoding**: displays recorded routes on OpenStreetMap (`osmdroid`) with zero API keys required, smooth 1-finger panning, a route Focus button, and automatic start/end place-name lookup.
-- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) with daily totals, and exports `1080x1350` PNG summary cards via the Android Share Sheet.
-- **EV-Specific Maintenance Tracker (Service Tab)**: tracks electric motorcycle wear items linked directly to true GPS odometer + initial bike odometer, supports editing every component's km/day intervals, logs service costs, and sends local reminder notifications.
-- **Bilingual UI (Indonesian & English)**: switch languages anytime inside **Settings**.
-- **Local `.json` Backup & Restore (Android SAF)**: export all GPS routes, odometer settings, and service history into a single `.json` file (phone storage or Google Drive) and restore anytime.
-- **In-App GitHub Auto-Update**: checks `binolus/ev-speed` Releases, downloads the signed APK in-app, and launches the Android Package Installer for seamless upgrades without uninstalling.
+- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) with battery usage and exports `1080x1350` PNG summary cards via the Android Share Sheet.
+- **EV Maintenance & Charging Log (Service Tab)**: tracks 8 customizable EV components linked to GPS + initial bike odometer, records service logs and charging sessions (`kWh` & cost), and sends local reminder notifications.
+- **Full Bilingual UI (Indonesian & English)**: switch languages anytime inside **Settings**, including default EV service items and reminders.
+- **Local `.json` Backup & Restore (Android SAF)**: export all GPS routes, odometer, battery specs, charging logs, and service history into a single `.json` file (phone storage or Google Drive) and restore anytime.
+- **Background GitHub Updater & Offline Release Notes**: checks `binolus/ev-speed` Releases with formatted Markdown changelogs, downloads APKs in the background via Android `DownloadManager` with auto-cleanup, and notifies periodically via `WorkManager`.
 
 ---
 

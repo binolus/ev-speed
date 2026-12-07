@@ -4,7 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,16 +18,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +49,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.BuildConfig
@@ -46,19 +61,28 @@ import com.evspeed.app.backup.BackupPayload
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.components.ReleaseNotesView
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.theme.EvTheme
+import com.evspeed.app.update.DownloadOutcome
 import com.evspeed.app.update.GitHubUpdateManager
 import com.evspeed.app.update.UpdateCheckResult
+import com.evspeed.app.update.UpdateDownloadManager
+import com.evspeed.app.update.UpdateScheduler
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    onOpenChangelog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -71,6 +95,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     val totalOdoKm = settings.baseOdometerKm + gpsKm
 
     var showBaseOdoDialog by remember { mutableStateOf(false) }
+    var showBatteryDialog by remember { mutableStateOf(false) }
+    var showCalibrationDialog by remember { mutableStateOf(false) }
 
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
@@ -86,9 +112,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             try {
                 val summary = BackupManager.exportToUri(context, uri)
                 backupStatus = if (settings.language == AppLanguage.EN) {
-                    "Backup saved (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs)."
+                    "Backup saved (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs, ${summary.chargingLogCount} charges)."
                 } else {
-                    "Backup tersimpan (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} log servis)."
+                    "Backup tersimpan (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} servis, ${summary.chargingLogCount} cas)."
                 }
             } catch (e: Exception) {
                 backupStatus = "Error: ${e.message ?: "export failed"}"
@@ -117,7 +143,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    var repoInput by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+    // Updater dialog state
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var isDownloadingApk by remember { mutableStateOf(false) }
@@ -130,7 +157,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             .background(palette.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
             text = strings.settingsTitle,
@@ -218,36 +245,109 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Section 3: EV Odometer
+        // Section 3: Battery Pack, Calibration & Odometer
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = strings.totalEvOdometerTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.textSecondary
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = strings.batteryConfigTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        val capWh = settings.batteryCapacityWh.roundToInt()
+                        Text(
+                            text = "${settings.batteryVoltage.roundToInt()}V ${settings.batteryAh.roundToInt()}Ah ($capWh Wh) · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong())}/kWh",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textSecondary
+                        )
+                    }
+                    TextButton(onClick = { showBatteryDialog = true }) {
+                        Text(strings.changeAction, color = palette.accent)
+                    }
                 }
-                TextButton(onClick = { showBaseOdoDialog = true }) {
-                    Text(strings.changeAction, color = palette.accent)
+
+                HorizontalDivider(
+                    color = palette.border,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = strings.calibrationTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        val devPct = EvRangeMath.calculateSpeedoDeviationPct(
+                            settings.speedoRefPanelKmh,
+                            settings.speedoRefGpsKmh
+                        )
+                        val calText = if (devPct != null) {
+                            val sign = if (devPct >= 0f) "+" else ""
+                            "Panel ${settings.speedoRefPanelKmh.roundToInt()} vs GPS ${settings.speedoRefGpsKmh.roundToInt()} ($sign${devPct.roundToInt()}%)"
+                        } else {
+                            strings.calibrationEmptyBody
+                        }
+                        Text(
+                            text = calText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textSecondary
+                        )
+                    }
+                    TextButton(onClick = { showCalibrationDialog = true }) {
+                        Text(strings.changeAction, color = palette.accent)
+                    }
+                }
+
+                HorizontalDivider(
+                    color = palette.border,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = strings.totalEvOdometerTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textSecondary
+                        )
+                    }
+                    TextButton(onClick = { showBaseOdoDialog = true }) {
+                        Text(strings.changeAction, color = palette.accent)
+                    }
                 }
             }
         }
@@ -319,178 +419,179 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Section 5: GitHub Releases Auto-Update
+        // Section 5: catat-sehat style 3-row Updater & Changelog Card
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column {
+                // Row 1: Check for App Updates
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.githubUpdateTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.accent
-                    )
-                }
-
-                OutlinedTextField(
-                    value = repoInput,
-                    onValueChange = { repoInput = it },
-                    label = { Text(strings.githubRepoLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        if (isCheckingUpdate || isDownloadingApk) return@Button
-                        AppPreferences.setGithubRepo(repoInput)
-                        isCheckingUpdate = true
-                        updateActionMessage = null
-                        scope.launch {
-                            val cleanRepo = AppPreferences.settings.value.githubRepo
-                            updateResult = GitHubUpdateManager.checkLatestRelease(
-                                repo = cleanRepo,
-                                currentVersion = BuildConfig.VERSION_NAME
-                            )
-                            isCheckingUpdate = false
-                        }
-                    },
-                    enabled = !isCheckingUpdate && !isDownloadingApk,
-                    shape = RoundedCornerShape(4.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .clickable {
+                            showUpdateDialog = true
+                            isCheckingUpdate = true
+                            updateResult = null
+                            updateActionMessage = null
+                            scope.launch {
+                                updateResult = GitHubUpdateManager.checkLatestRelease(
+                                    repo = settings.githubRepo,
+                                    currentVersion = BuildConfig.VERSION_NAME
+                                )
+                                isCheckingUpdate = false
+                            }
+                        }
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isCheckingUpdate) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = palette.onAccent,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.checkingGithub, color = palette.onAccent)
-                    } else {
-                        Text(strings.checkUpdateCta, color = palette.onAccent)
-                    }
-                }
-
-                when (val result = updateResult) {
-                    is UpdateCheckResult.UpToDate -> {
-                        Text(
-                            text = "${strings.appUpToDatePrefix} (v${result.currentVersion}).",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.success
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(palette.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    is UpdateCheckResult.NoReleaseYet -> {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${strings.noReleaseYetPrefix} ${result.repo}.",
+                            text = strings.checkUpdatesRowTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "${strings.checkUpdatesRowSubtitlePrefix} · ${settings.githubRepo}",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.textSecondary
                         )
                     }
-                    is UpdateCheckResult.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(palette.background)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
                         Text(
-                            text = result.message,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.danger
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.accent
                         )
                     }
-                    is UpdateCheckResult.UpdateAvailable -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "${strings.newVersionAvailablePrefix} ${result.releaseName} (${result.tagName})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.accent
-                            )
-                            Text(
-                                text = result.changelog,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary
-                            )
-
-                            if (isDownloadingApk) {
-                                LinearProgressIndicator(
-                                    progress = { downloadProgress / 100f },
-                                    color = palette.accent,
-                                    trackColor = palette.background,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Text(
-                                    text = "${strings.downloadingApkPrefix} $downloadProgress%",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = palette.textSecondary
-                                )
-                            } else {
-                                Button(
-                                    onClick = {
-                                        isDownloadingApk = true
-                                        downloadProgress = 0
-                                        updateActionMessage = null
-                                        scope.launch {
-                                            try {
-                                                val apkFile = GitHubUpdateManager.downloadApk(
-                                                    context = context,
-                                                    apkUrl = result.apkUrl,
-                                                    onProgress = { pct -> downloadProgress = pct }
-                                                )
-                                                val launched = GitHubUpdateManager.launchApkInstaller(context, apkFile)
-                                                if (!launched) {
-                                                    updateActionMessage = strings.unknownSourcesHint
-                                                }
-                                            } catch (e: Exception) {
-                                                updateActionMessage = "Error: ${e.message ?: "install failed"}"
-                                            } finally {
-                                                isDownloadingApk = false
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(4.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = palette.accent,
-                                        contentColor = palette.onAccent
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                ) {
-                                    Text(strings.downloadAndInstallCta, color = palette.onAccent)
-                                }
-                            }
-                        }
-                    }
-                    null -> Unit
                 }
 
-                if (updateActionMessage != null) {
-                    Text(
-                        text = updateActionMessage.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.warning
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                // Row 2: Release Notes (Offline Changelog)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenChangelog)
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(palette.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.changelogRowTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.changelogRowSubtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = palette.textSecondary
+                    )
+                }
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                // Row 3: Automatic Update Notifications toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(palette.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.autoUpdateNotifyTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.autoUpdateNotifyBody,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = settings.autoUpdateNotifyEnabled,
+                        onCheckedChange = { enabled ->
+                            AppPreferences.setAutoUpdateNotifyEnabled(enabled)
+                            UpdateScheduler.sync(context, enabled)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        // Clean Footer
+        Text(
+            text = "EV Speed v${BuildConfig.VERSION_NAME} · ${strings.settingsFooterSuffix}",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+        )
     }
 
     if (showBaseOdoDialog) {
@@ -504,6 +605,173 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         )
     }
 
+    if (showBatteryDialog) {
+        BatteryConfigDialog(
+            initialVoltage = settings.batteryVoltage,
+            initialAh = settings.batteryAh,
+            initialTariff = settings.electricityTariffIdr,
+            onDismiss = { showBatteryDialog = false },
+            onSave = { v, ah, tariff ->
+                AppPreferences.setBatterySpec(v, ah)
+                AppPreferences.setElectricityTariffIdr(tariff)
+                showBatteryDialog = false
+            }
+        )
+    }
+
+    if (showCalibrationDialog) {
+        SpeedoCalibrationDialog(
+            initialPanelKmh = settings.speedoRefPanelKmh,
+            initialGpsKmh = settings.speedoRefGpsKmh,
+            onDismiss = { showCalibrationDialog = false },
+            onSave = { panelKmh, gpsKmh ->
+                AppPreferences.setSpeedoCalibration(panelKmh, gpsKmh)
+                showCalibrationDialog = false
+            }
+        )
+    }
+
+    if (showUpdateDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDownloadingApk) showUpdateDialog = false
+            },
+            containerColor = palette.surface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = { Text(strings.checkUpdatesRowTitle) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isCheckingUpdate) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = palette.accent,
+                                strokeWidth = 2.dp
+                            )
+                            Text(strings.checkingGithub, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    } else {
+                        when (val result = updateResult) {
+                            is UpdateCheckResult.UpToDate -> {
+                                Text(
+                                    text = "${strings.appUpToDatePrefix} (v${result.currentVersion}).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.success
+                                )
+                            }
+                            is UpdateCheckResult.NoReleaseYet -> {
+                                Text(
+                                    text = "${strings.noReleaseYetPrefix} ${result.repo}.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            is UpdateCheckResult.Error -> {
+                                Text(
+                                    text = result.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.danger
+                                )
+                            }
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                Text(
+                                    text = "${strings.newVersionAvailablePrefix} ${result.releaseName} (${result.tagName})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.accent
+                                )
+                                ReleaseNotesView(markdown = result.changelog)
+
+                                if (isDownloadingApk) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress / 100f },
+                                        color = palette.accent,
+                                        trackColor = palette.background,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = "${strings.downloadingBgHint} $downloadProgress%",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                            null -> Unit
+                        }
+                    }
+
+                    if (updateActionMessage != null) {
+                        Text(
+                            text = updateActionMessage.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.warning
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                val avail = updateResult as? UpdateCheckResult.UpdateAvailable
+                if (avail != null && !isCheckingUpdate && !isDownloadingApk) {
+                    TextButton(
+                        onClick = {
+                            isDownloadingApk = true
+                            downloadProgress = 0
+                            updateActionMessage = null
+                            scope.launch {
+                                try {
+                                    val (dlId, targetFile) = UpdateDownloadManager.enqueueAndTrack(
+                                        context = context,
+                                        apkUrl = avail.apkUrl,
+                                        tagName = avail.tagName
+                                    )
+                                    when (val outcome = UpdateDownloadManager.awaitCompletion(
+                                        context = context,
+                                        downloadId = dlId,
+                                        targetFile = targetFile,
+                                        onProgress = { pct -> downloadProgress = pct }
+                                    )) {
+                                        is DownloadOutcome.Ready -> {
+                                            val launched = UpdateDownloadManager.launchApkInstaller(
+                                                context,
+                                                outcome.apkFile
+                                            )
+                                            if (!launched) {
+                                                updateActionMessage = strings.unknownSourcesHint
+                                            }
+                                        }
+                                        is DownloadOutcome.Failed -> {
+                                            updateActionMessage = outcome.reason
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    updateActionMessage = "Error: ${e.message ?: "download failed"}"
+                                } finally {
+                                    isDownloadingApk = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(strings.downloadAndInstallCta, color = palette.accent)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDownloadingApk,
+                    onClick = { showUpdateDialog = false }
+                ) {
+                    Text(strings.closeAction, color = palette.textPrimary)
+                }
+            }
+        )
+    }
+
     pendingRestorePayload?.let { payload ->
         AlertDialog(
             onDismissRequest = { pendingRestorePayload = null },
@@ -513,9 +781,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             title = { Text(strings.restoreDialogTitle) },
             text = {
                 val msg = if (settings.language == AppLanguage.EN) {
-                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.serviceLogs.size} logs. Current data will be replaced."
+                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.trips.size} trips, ${payload.serviceItems.size} service items, ${payload.serviceLogs.size} logs, and ${payload.chargingLogs.size} charges. Current data will be replaced."
                 } else {
-                    "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.serviceLogs.size} riwayat servis. Data saat ini akan diganti dengan isi backup ini."
+                    "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, ${payload.serviceLogs.size} riwayat servis, dan ${payload.chargingLogs.size} catatan cas. Data saat ini akan diganti dengan isi backup ini."
                 }
                 Text(msg)
             },
@@ -529,9 +797,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                             try {
                                 val summary = BackupManager.restorePayload(context, toRestore)
                                 backupStatus = if (settings.language == AppLanguage.EN) {
-                                    "Restore completed (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs)."
+                                    "Restore completed (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs, ${summary.chargingLogCount} charges)."
                                 } else {
-                                    "Restore berhasil (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} log servis)."
+                                    "Restore berhasil (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} servis, ${summary.chargingLogCount} cas)."
                                 }
                             } catch (e: Exception) {
                                 backupStatus = "Error: ${e.message ?: "restore failed"}"
@@ -551,6 +819,159 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         )
     }
+}
+
+@Composable
+private fun BatteryConfigDialog(
+    initialVoltage: Double,
+    initialAh: Double,
+    initialTariff: Int,
+    onDismiss: () -> Unit,
+    onSave: (voltage: Double, ah: Double, tariff: Int) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var voltInput by remember { mutableStateOf(initialVoltage.roundToInt().toString()) }
+    var ahInput by remember { mutableStateOf(initialAh.roundToInt().toString()) }
+    var tariffInput by remember { mutableStateOf(initialTariff.toString()) }
+
+    val previewV = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
+    val previewAh = ahInput.replace(',', '.').toDoubleOrNull() ?: initialAh
+    val previewWh = EvRangeMath.capacityWh(previewV, previewAh).roundToInt()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = { Text(strings.batteryConfigTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = voltInput,
+                        onValueChange = { voltInput = it },
+                        label = { Text(strings.batteryVoltageLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = ahInput,
+                        onValueChange = { ahInput = it },
+                        label = { Text(strings.batteryAhLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = tariffInput,
+                    onValueChange = { tariffInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text(strings.tariffShortLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                Text(
+                    text = "Total = $previewWh Wh (${String.format(Locale.US, "%.2f kWh", previewWh / 1000.0)})",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.accent
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val v = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
+                    val ah = ahInput.replace(',', '.').toDoubleOrNull() ?: initialAh
+                    val tariff = tariffInput.toIntOrNull() ?: initialTariff
+                    onSave(v, ah, tariff)
+                }
+            ) {
+                Text(strings.saveAction, color = palette.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancelAction, color = palette.textPrimary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SpeedoCalibrationDialog(
+    initialPanelKmh: Float,
+    initialGpsKmh: Float,
+    onDismiss: () -> Unit,
+    onSave: (panelKmh: Float, gpsKmh: Float) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var panelInput by remember {
+        mutableStateOf(if (initialPanelKmh > 0f) initialPanelKmh.roundToInt().toString() else "")
+    }
+    var gpsInput by remember {
+        mutableStateOf(if (initialGpsKmh > 0f) initialGpsKmh.roundToInt().toString() else "")
+    }
+
+    val pVal = panelInput.replace(',', '.').toFloatOrNull() ?: 0f
+    val gVal = gpsInput.replace(',', '.').toFloatOrNull() ?: 0f
+    val devPct = EvRangeMath.calculateSpeedoDeviationPct(pVal, gVal)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = { Text(strings.calibrationTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.calibrationEmptyBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+                OutlinedTextField(
+                    value = panelInput,
+                    onValueChange = { panelInput = it },
+                    label = { Text(strings.calibrationPanelField) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                OutlinedTextField(
+                    value = gpsInput,
+                    onValueChange = { gpsInput = it },
+                    label = { Text(strings.calibrationGpsField) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                if (devPct != null) {
+                    val sign = if (devPct >= 0f) "+" else ""
+                    Text(
+                        text = "Deviasi: $sign${String.format(Locale.US, "%.1f", devPct)}%",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.accent
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(pVal, gVal) }) {
+                Text(strings.saveAction, color = palette.accent)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onSave(0f, 0f) }) {
+                    Text("Reset", color = palette.danger)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(strings.cancelAction, color = palette.textPrimary)
+                }
+            }
+        }
+    )
 }
 
 @Composable

@@ -201,8 +201,13 @@ private fun TripRowItem(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val batteryNote = if (trip.startSocPct != null && trip.endSocPct != null) {
+                " · ${trip.startSocPct}%->${trip.endSocPct}%"
+            } else {
+                ""
+            }
             Text(
-                text = Formatters.formatTimeOnly(trip.startedAtMillis),
+                text = "${Formatters.formatTimeOnly(trip.startedAtMillis)}$batteryNote",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )

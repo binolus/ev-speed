@@ -19,5 +19,7 @@ data class TripEntity(
     val endLng: Double,
     val startAddress: String,
     val endAddress: String,
-    val routeJson: String
+    val routeJson: String,
+    val startSocPct: Int? = null,
+    val endSocPct: Int? = null
 )

@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import com.evspeed.app.MainActivity
 import com.evspeed.app.R
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
+import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.ReverseGeocoderHelper
 import com.evspeed.app.data.RoutePointCodec
 import com.evspeed.app.data.TripEntity
@@ -47,6 +49,7 @@ class LocationTrackingService : Service() {
     private var isLocationUpdatesActive = false
     private var isRecording = false
     private var recordingStartMillis = 0L
+    private var activeStartSocPct: Int? = null
     private var lastKnownLat: Double? = null
     private var lastKnownLng: Double? = null
     private var tickerJob: Job? = null
@@ -59,6 +62,7 @@ class LocationTrackingService : Service() {
 
             val accuracy = if (location.hasAccuracy()) location.accuracy else null
             val rawSpeed = if (location.hasSpeed()) location.speed else null
+            val altitude = if (location.hasAltitude()) location.altitude else null
             val now = System.currentTimeMillis()
 
             val signalState = when {
@@ -84,6 +88,7 @@ class LocationTrackingService : Service() {
                     topSpeedKmh = if (isRecording) telemetry.topSpeedKmh else 0f,
                     avgSpeedKmh = if (isRecording) telemetry.avgSpeedKmh else 0f,
                     accuracyMeters = accuracy,
+                    altitudeMeters = altitude ?: current.altitudeMeters,
                     gpsSignal = signalState,
                     activePoints = if (isRecording && telemetry.pointAdded) {
                         speedFilter.getRecordedPoints()
@@ -110,10 +115,14 @@ class LocationTrackingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        AppPreferences.init(applicationContext)
         when (intent?.action) {
             ACTION_START_PASSIVE -> startPassiveListening()
             ACTION_STOP_PASSIVE -> stopPassiveIfIdle()
-            ACTION_START_RECORDING -> startRecording()
+            ACTION_START_RECORDING -> {
+                val rawSoc = intent.getIntExtra(EXTRA_START_SOC_PCT, -1)
+                startRecording(rawSoc.takeIf { it in 0..100 })
+            }
             ACTION_STOP_RECORDING -> stopRecordingAndSave()
         }
         return START_STICKY
@@ -154,12 +163,17 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private fun startRecording() {
+    private fun startRecording(startSocPct: Int? = null) {
+        val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
         if (!hasLocationPermission()) {
             TrackingRepository.updateState {
                 it.copy(
                     gpsSignal = GpsSignalState.PERMISSION_REQUIRED,
-                    errorMessage = "Izin lokasi presisi dibutuhkan untuk merekam rute."
+                    errorMessage = if (isEnglish) {
+                        "Precise location permission is required to record routes."
+                    } else {
+                        "Izin lokasi presisi dibutuhkan untuk merekam rute."
+                    }
                 )
             }
             stopSelf()
@@ -170,6 +184,10 @@ class LocationTrackingService : Service() {
 
         val now = System.currentTimeMillis()
         recordingStartMillis = now
+        activeStartSocPct = startSocPct
+        if (startSocPct != null) {
+            AppPreferences.setLastSocPct(startSocPct)
+        }
         isRecording = true
         speedFilter.reset(startTimeMillis = now)
 
@@ -193,6 +211,7 @@ class LocationTrackingService : Service() {
                 elapsedMillis = 0L,
                 topSpeedKmh = 0f,
                 avgSpeedKmh = 0f,
+                activeStartSocPct = startSocPct,
                 activePoints = emptyList(),
                 errorMessage = null
             )
@@ -221,6 +240,8 @@ class LocationTrackingService : Service() {
         }
 
         if (points.isEmpty() && lastKnownLat == null) {
+            val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
+            activeStartSocPct = null
             TrackingRepository.updateState {
                 it.copy(
                     isRecording = false,
@@ -229,13 +250,33 @@ class LocationTrackingService : Service() {
                     elapsedMillis = 0L,
                     topSpeedKmh = 0f,
                     avgSpeedKmh = 0f,
+                    activeStartSocPct = null,
                     activePoints = emptyList(),
-                    errorMessage = "Belum ada koordinat GPS yang terekam. Pastikan sinyal GPS aktif di area terbuka."
+                    errorMessage = if (isEnglish) {
+                        "No GPS coordinates recorded yet. Ensure GPS signal is active outdoors."
+                    } else {
+                        "Belum ada koordinat GPS yang terekam. Pastikan sinyal GPS aktif di area terbuka."
+                    }
                 )
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
         }
+
+        val recordedStartSoc = activeStartSocPct
+        val settings = AppPreferences.settings.value
+        val computedEndSoc = recordedStartSoc?.let { startSoc ->
+            EvRangeMath.estimateRemainingSocPct(
+                startSocPct = startSoc,
+                distanceKm = distanceMeters / 1000.0,
+                whPerKm = settings.rideMode.whPerKm,
+                capacityWh = settings.batteryCapacityWh
+            )
+        }
+        if (computedEndSoc != null) {
+            AppPreferences.setLastSocPct(computedEndSoc)
+        }
+        activeStartSocPct = null
 
         val startLat = points.firstOrNull()?.lat ?: lastKnownLat ?: 0.0
         val startLng = points.firstOrNull()?.lng ?: lastKnownLng ?: 0.0
@@ -262,6 +303,7 @@ class LocationTrackingService : Service() {
                 elapsedMillis = 0L,
                 topSpeedKmh = 0f,
                 avgSpeedKmh = 0f,
+                activeStartSocPct = null,
                 activePoints = emptyList()
             )
         }
@@ -270,10 +312,11 @@ class LocationTrackingService : Service() {
 
         val dao = AppDatabase.getInstance(applicationContext).tripDao()
         val appContext = applicationContext
+        val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
 
         serviceScope.launch(Dispatchers.IO) {
-            val placeholderStart = "Mencari lokasi awal..."
-            val placeholderEnd = "Mencari lokasi tujuan..."
+            val placeholderStart = if (isEnglish) "Resolving origin..." else "Mencari lokasi awal..."
+            val placeholderEnd = if (isEnglish) "Resolving destination..." else "Mencari lokasi tujuan..."
             val entity = TripEntity(
                 startedAtMillis = recordingStartMillis,
                 endedAtMillis = endMillis,
@@ -287,7 +330,9 @@ class LocationTrackingService : Service() {
                 endLng = endLng,
                 startAddress = placeholderStart,
                 endAddress = placeholderEnd,
-                routeJson = RoutePointCodec.encode(effectivePoints)
+                routeJson = RoutePointCodec.encode(effectivePoints),
+                startSocPct = recordedStartSoc,
+                endSocPct = computedEndSoc
             )
             val insertedId = dao.insertTrip(entity)
 
@@ -383,17 +428,19 @@ class LocationTrackingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val speedText = String.format(Locale.US, "%.0f km/j", speedKmh)
+        val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
+        val unit = if (isEnglish) "km/h" else "km/j"
+        val speedText = String.format(Locale.US, "%.0f %s", speedKmh, unit)
         val distText = String.format(Locale.US, "%.2f km", distanceMeters / 1000.0)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("EV Speed merekam rute")
+            .setContentTitle(if (isEnglish) "EV Speed recording route" else "EV Speed merekam rute")
             .setContentText("$speedText  •  $distText")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(0, "Stop & Simpan", stopPendingIntent)
+            .addAction(0, if (isEnglish) "Stop & Save" else "Stop & Simpan", stopPendingIntent)
             .build()
     }
 
@@ -405,10 +452,19 @@ class LocationTrackingService : Service() {
         const val ACTION_STOP_PASSIVE = "com.evspeed.app.action.STOP_PASSIVE"
         const val ACTION_START_RECORDING = "com.evspeed.app.action.START_RECORDING"
         const val ACTION_STOP_RECORDING = "com.evspeed.app.action.STOP_RECORDING"
+        const val EXTRA_START_SOC_PCT = "com.evspeed.app.extra.START_SOC_PCT"
 
-        fun sendAction(context: Context, action: String, foreground: Boolean = false) {
+        fun sendAction(
+            context: Context,
+            action: String,
+            foreground: Boolean = false,
+            startSocPct: Int? = null
+        ) {
             val intent = Intent(context, LocationTrackingService::class.java).apply {
                 this.action = action
+                if (startSocPct != null) {
+                    putExtra(EXTRA_START_SOC_PCT, startSocPct)
+                }
             }
             if (foreground) {
                 ContextCompat.startForegroundService(context, intent)

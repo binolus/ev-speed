@@ -43,6 +43,7 @@ import com.evspeed.app.ui.history.HistoryScreen
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.i18n.stringsFor
 import com.evspeed.app.ui.service.ServiceScreen
+import com.evspeed.app.ui.settings.ChangelogScreen
 import com.evspeed.app.ui.settings.SettingsScreen
 import com.evspeed.app.ui.theme.EvSpeedTheme
 import com.evspeed.app.ui.theme.EvTheme
@@ -52,6 +53,7 @@ private object Routes {
     const val HISTORY = "history"
     const val SERVICE = "service"
     const val SETTINGS = "settings"
+    const val CHANGELOG = "changelog"
     const val DETAIL = "detail/{tripId}"
 
     fun detail(tripId: Long): String = "detail/$tripId"
@@ -193,7 +195,16 @@ private fun EvSpeedRoot() {
                 ServiceScreen()
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen()
+                SettingsScreen(
+                    onOpenChangelog = {
+                        navController.navigate(Routes.CHANGELOG)
+                    }
+                )
+            }
+            composable(Routes.CHANGELOG) {
+                ChangelogScreen(
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(
                 route = Routes.DETAIL,

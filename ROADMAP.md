@@ -18,13 +18,15 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 
 ---
 
-## v0.3 (Planned): Battery Pack, Range Estimator, Inclinometer & Calibration
-- **Battery Pack Configuration:** Configure battery voltage and capacity (e.g., `72V 48Ah`, automatically calculating `3,456 Wh`).
-- **Start-Trip Battery `%` Prompt:** Prompt for current battery percentage when tapping Start Trip so each ride records battery usage.
-- **Real-Time Battery & Remaining Range Estimator:** Estimate live remaining battery `%` and remaining range (`km`) from battery Wh, starting SOC `%`, and riding consumption modes (`Eco`, `Normal`, `Sport` Wh/km).
-- **Inclinometer & Elevation:** Real-time road slope angle with `0°` calibration plus GPS altitude readout.
-- **Charging Log:** Record start/end battery `%`, energy (`kWh`), electricity tariff/cost, and charging duration.
-- **Panel Speedo vs GPS Calibration:** Compare dashboard speed (e.g., `65 km/h`) against true GPS (`50 km/h`) to display real-time percentage deviation.
+## v0.3 (Completed): Battery Pack, Range Estimator, Inclinometer & Calibration
+- **Battery Pack Configuration:** Configure battery voltage, Ah capacity (e.g., `72V 48Ah = 3,456 Wh`), and electricity tariff (`IDR/kWh`).
+- **Start-Trip Battery `%` Prompt:** Interactive SOC slider + riding mode (`Eco`, `Normal`, `Sport`) when tapping Start Recording Route, saving `startSocPct` and estimated `endSocPct` per trip.
+- **Real-Time Battery & Remaining Range Estimator:** Live estimated `%` and remaining range (`km`) directly in the Cockpit.
+- **Inclinometer & Elevation:** Real-time road slope angle with 1-tap `0°` calibration plus GPS altitude readout.
+- **Charging Log:** Track charging sessions (`start% -> end%`, auto-computed `kWh` and cost) under **Service -> Charging**.
+- **Panel Speedo vs GPS Calibration:** Compare dashboard speed against true GPS to show real-time percentage deviation and estimated panel speed.
+- **Updater & Release Notes Upgrade (`catat-sehat` Pattern):** Clean tap-to-check update row, formatted Markdown release notes renderer, dedicated offline Release Notes screen, `WorkManager` automatic update notifications toggle, and Android `DownloadManager` background downloads with startup APK cleanup.
+- **Complete Bilingual Localization (Including Default EV Service Items):** All 8 default EV service component names, notes, and reminders switch dynamically between Indonesian and English while keeping custom/user-edited items untouched.
 
 ## v0.4 (Planned): Multi-Motor Garage, Auto-Pause & Documents
 - **Multi-Motor Garage:** Separate odometers, ride history, battery specs, and service schedules per motorcycle.

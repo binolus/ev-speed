@@ -1,0 +1,345 @@
+package com.evspeed.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.evspeed.app.BuildConfig
+import com.evspeed.app.data.AppLanguage
+import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.ui.i18n.LocalAppStrings
+import com.evspeed.app.ui.theme.EvTheme
+
+private enum class ChangelogBadgeType {
+    NEW,
+    FIX,
+    IMPROVEMENT
+}
+
+private data class ChangelogEntry(
+    val type: ChangelogBadgeType,
+    val title: String,
+    val description: String
+)
+
+private data class ReleaseChangelog(
+    val version: String,
+    val items: List<ChangelogEntry>
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangelogScreen(onBack: () -> Unit) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val releases = remember(settings.language) { buildChangelogData(settings.language) }
+
+    Scaffold(
+        containerColor = palette.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = strings.changelogTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.backContentDesc,
+                            tint = palette.textPrimary
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    titleContentColor = palette.textPrimary
+                )
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
+        ) {
+            items(releases, key = { it.version }) { rel ->
+                val isInstalled = rel.version == BuildConfig.VERSION_NAME
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = palette.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(palette.accent)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "v${rel.version}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.onAccent
+                                )
+                            }
+                            if (isInstalled) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(palette.background)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = strings.installedBadge,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.success
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                        rel.items.forEach { entry ->
+                            ChangelogItemRow(entry = entry)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangelogItemRow(entry: ChangelogEntry) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val (label, badgeColor) = when (entry.type) {
+        ChangelogBadgeType.NEW -> strings.badgeNew to palette.accent
+        ChangelogBadgeType.FIX -> strings.badgeFix to palette.success
+        ChangelogBadgeType.IMPROVEMENT -> strings.badgeImprovement to palette.warning
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.background)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = badgeColor
+                )
+            }
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary
+            )
+        }
+        Text(
+            text = entry.description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textSecondary
+        )
+    }
+}
+
+private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
+    if (language == AppLanguage.EN) {
+        return listOf(
+            ReleaseChangelog(
+                version = "0.3.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Battery Pack, Start SOC & Range Estimator",
+                        "Configure battery voltage and Ah (e.g., 72V 48Ah), enter starting battery % when tapping Start Trip, and monitor live estimated battery % and remaining range."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Inclinometer & GPS Elevation",
+                        "Live road slope angle with 1-tap 0° zero calibration plus GPS altitude readout in Cockpit."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Charging Log & Speedo Calibration",
+                        "Log charging sessions (kWh & IDR cost) under Service -> Charging, and measure dashboard vs GPS speed deviation in Settings."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Updater, Markdown Changelog & Background Notifications",
+                        "Formatted release notes, offline Release Notes screen, Android DownloadManager with auto-cleanup, and periodic background update notifications."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Full Bilingual Support (Including EV Service Items)",
+                        "Default 8 EV service components, notes, and reminders now switch cleanly between Indonesian and English."
+                    )
+                )
+            ),
+            ReleaseChangelog(
+                version = "0.2.1",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "In-App Language Switcher",
+                        "Added Indonesian / English language toggle across all screens, date headers, and touring cards."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Editable EV Service Components",
+                        "Tap any service item to edit its name, distance/day intervals, last service odometer, and notes."
+                    )
+                )
+            ),
+            ReleaseChangelog(
+                version = "0.2.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Tesla Dual-Mode UI & EV Maintenance",
+                        "Carbon Dark default with Tesla White toggle, 8 EV service items, .json backup/restore, and GitHub auto-updater."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "1-Finger Map Panning & Date-Grouped History",
+                        "Fixed smooth 1-finger OSMDroid map dragging and grouped trips by date."
+                    )
+                )
+            ),
+            ReleaseChangelog(
+                version = "0.1.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Initial Release",
+                        "GPS speedometer, background route recording, OpenStreetMap viewer, reverse geocoding, and PNG touring card share."
+                    )
+                )
+            )
+        )
+    }
+
+    return listOf(
+        ReleaseChangelog(
+            version = "0.3.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Atur Baterai, Prompt % Mulai & Estimasi Sisa Jarak",
+                    "Atur tegangan dan Ah baterai (misal 72V 48Ah), isi % baterai saat tekan Mulai Rekam Rute, dan pantau estimasi sisa baterai serta sisa jarak secara langsung."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Inclinometer & Elevasi GPS",
+                    "Tampilkan sudut kemiringan jalan real-time dengan tombol kalibrasi 0° plus ketinggian GPS di Kokpit."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Log Charging & Kalibrasi Speedo Panel",
+                    "Catat pengisian daya (kWh & biaya Rp) di Servis -> Charging, dan hitung deviasi kecepatan panel motor vs GPS di Pengaturan."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Pembaruan Updater, Changelog & Notifikasi Otomatis",
+                    "Tampilan catatan rilis Markdown rapi, layar Catatan Rilis offline, unduh background lewat DownloadManager + auto-hapus APK bekas, serta notifikasi update otomatis."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Lokalisasi Penuh Termasuk Item Servis Bawaan",
+                    "8 komponen servis EV bawaan beserta catatan dan notifikasinya kini ikut berubah saat bahasa dipindah ke English."
+                )
+            )
+        ),
+        ReleaseChangelog(
+            version = "0.2.1",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Pilihan Bahasa (Indonesia & English)",
+                    "Ubah bahasa antarmuka langsung dari menu Atur untuk semua tab dan kartu touring."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Edit Komponen Servis EV",
+                    "Ketuk kartu komponen di tab Servis untuk mengubah nama, interval KM, interval hari, dan odometer terakhir."
+                )
+            )
+        ),
+        ReleaseChangelog(
+            version = "0.2.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Tampilan Gaya Tesla & Perawatan EV",
+                    "Carbon Dark + toggle Tesla White, 8 komponen servis EV, backup/restore .json, dan auto-update GitHub."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Peta 1 Jari Halus & Riwayat Per Tanggal",
+                    "Perbaikan geser peta OSMDroid 1 jari dan pengelompokan riwayat per tanggal."
+                )
+            )
+        ),
+        ReleaseChangelog(
+            version = "0.1.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Rilis Perdana",
+                    "Speedometer GPS real-time, rekam rute di background, peta OpenStreetMap, reverse geocoding, dan share kartu touring PNG."
+                )
+            )
+        )
+    )
+}

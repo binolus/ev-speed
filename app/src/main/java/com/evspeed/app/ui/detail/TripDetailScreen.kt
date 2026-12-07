@@ -180,8 +180,13 @@ fun TripDetailScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = palette.textPrimary
                 )
+                val socSummary = if (currentTrip.startSocPct != null && currentTrip.endSocPct != null) {
+                    " · ${strings.batteryLabel} ${currentTrip.startSocPct}% -> ${currentTrip.endSocPct}%"
+                } else {
+                    ""
+                }
                 Text(
-                    text = Formatters.formatDateTime(currentTrip.startedAtMillis),
+                    text = "${Formatters.formatDateTime(currentTrip.startedAtMillis)}$socSummary",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.textSecondary
                 )

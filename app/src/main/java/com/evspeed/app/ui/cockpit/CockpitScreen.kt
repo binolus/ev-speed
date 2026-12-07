@@ -13,9 +13,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +65,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.data.RideMode
+import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.tracking.GpsSignalState
+import com.evspeed.app.tracking.InclinometerTracker
 import com.evspeed.app.tracking.LocationTrackingService
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.Formatters
@@ -67,6 +76,7 @@ import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularHeroStyle
 import com.evspeed.app.ui.theme.TabularMetricStyle
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -80,6 +90,23 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
     var hasFineLocation by remember { mutableStateOf(hasFinePermission(context)) }
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
+    var showStartSocDialog by remember { mutableStateOf(false) }
+    var zeroCalibratedBanner by remember { mutableStateOf(false) }
+
+    val inclinometer = remember(context) { InclinometerTracker(context) }
+    val rawPitchDeg by inclinometer.rawPitchDeg.collectAsStateWithLifecycle()
+
+    DisposableEffect(inclinometer) {
+        inclinometer.start()
+        onDispose { inclinometer.stop() }
+    }
+
+    LaunchedEffect(zeroCalibratedBanner) {
+        if (zeroCalibratedBanner) {
+            delay(2000L)
+            zeroCalibratedBanner = false
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -140,6 +167,32 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    val displayedSocPct = if (state.isRecording && state.activeStartSocPct != null) {
+        EvRangeMath.estimateRemainingSocPct(
+            startSocPct = state.activeStartSocPct!!,
+            distanceKm = state.distanceMeters / 1000.0,
+            whPerKm = settings.rideMode.whPerKm,
+            capacityWh = settings.batteryCapacityWh
+        )
+    } else {
+        settings.lastSocPct
+    }
+    val remainingRangeKm = EvRangeMath.estimateRemainingRangeKm(
+        currentSocPct = displayedSocPct,
+        whPerKm = settings.rideMode.whPerKm,
+        capacityWh = settings.batteryCapacityWh
+    )
+    val slopeDeg = rawPitchDeg - settings.inclinometerZeroDeg
+    val panelEstimateKmh = EvRangeMath.estimatePanelSpeedKmh(
+        gpsKmh = state.currentSpeedKmh,
+        panelRefKmh = settings.speedoRefPanelKmh,
+        gpsRefKmh = settings.speedoRefGpsKmh
+    )
+    val deviationPct = EvRangeMath.calculateSpeedoDeviationPct(
+        panelKmh = settings.speedoRefPanelKmh,
+        gpsKmh = settings.speedoRefGpsKmh
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -147,7 +200,6 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top status bar with spaced EV SPEED wordmark & quick Day/Night toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -188,7 +240,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Main hero telemetry
+        // Hero speed telemetry
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -216,17 +268,26 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
+                if (panelEstimateKmh != null && deviationPct != null) {
+                    val sign = if (deviationPct >= 0f) "+" else ""
+                    Text(
+                        text = "${strings.panelSpeedApproxPrefix} ${Formatters.formatSpeedInt(panelEstimateKmh)} ${strings.speedUnit} ($sign${deviationPct.roundToInt()}%)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 SpeedProgressBar(speedKmh = state.currentSpeedKmh, maxSpeedKmh = 120f)
             }
         }
 
-        // Bottom telemetry + controls
+        // Bottom EV telemetry & Start/Stop CTA
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (state.errorMessage != null) {
                 Surface(
@@ -253,12 +314,21 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 }
             }
 
+            if (zeroCalibratedBanner) {
+                Text(
+                    text = strings.zeroCalibratedHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent
+                )
+            }
+
             if (hasFineLocation && !hasBackgroundLocation) {
                 BackgroundLocationBanner(
                     onOpenSettings = { openAppLocationSettings(context) }
                 )
             }
 
+            // EV Battery, Range, Inclinometer (tap to zero) & Elevation
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
@@ -267,7 +337,55 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 16.dp, horizontal = 12.dp),
+                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    TelemetryCell(
+                        label = strings.batteryEstLabel,
+                        value = "$displayedSocPct%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    TelemetryCell(
+                        label = strings.rangeEstLabel,
+                        value = "${remainingRangeKm.roundToInt()} km",
+                        modifier = Modifier.weight(1f)
+                    )
+                    val slopeRounded = slopeDeg.roundToInt()
+                    val slopeStr = if (inclinometer.isSupported) {
+                        val prefix = if (slopeRounded > 0) "+" else ""
+                        "$prefix$slopeRounded°"
+                    } else {
+                        "--"
+                    }
+                    TelemetryCell(
+                        label = strings.slopeLabel,
+                        value = slopeStr,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(enabled = inclinometer.isSupported) {
+                                AppPreferences.setInclinometerZeroDeg(rawPitchDeg)
+                                zeroCalibratedBanner = true
+                            }
+                    )
+                    val elevStr = state.altitudeMeters?.let { "${it.roundToInt()} m" } ?: "--"
+                    TelemetryCell(
+                        label = strings.elevLabel,
+                        value = elevStr,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Trip, Top Speed, Duration
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp, horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     TelemetryCell(
@@ -305,11 +423,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             LocationTrackingService.ACTION_STOP_RECORDING
                         )
                     } else {
-                        LocationTrackingService.sendAction(
-                            context,
-                            LocationTrackingService.ACTION_START_RECORDING,
-                            foreground = true
-                        )
+                        showStartSocDialog = true
                     }
                 },
                 enabled = !isSaving,
@@ -350,6 +464,145 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+
+    if (showStartSocDialog) {
+        StartTripSocDialog(
+            initialSocPct = settings.lastSocPct,
+            initialMode = settings.rideMode,
+            batteryCapacityWh = settings.batteryCapacityWh,
+            onDismiss = { showStartSocDialog = false },
+            onSkip = {
+                showStartSocDialog = false
+                LocationTrackingService.sendAction(
+                    context = context,
+                    action = LocationTrackingService.ACTION_START_RECORDING,
+                    foreground = true,
+                    startSocPct = null
+                )
+            },
+            onStartWithSoc = { socPct, mode ->
+                showStartSocDialog = false
+                AppPreferences.setRideMode(mode)
+                LocationTrackingService.sendAction(
+                    context = context,
+                    action = LocationTrackingService.ACTION_START_RECORDING,
+                    foreground = true,
+                    startSocPct = socPct
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun StartTripSocDialog(
+    initialSocPct: Int,
+    initialMode: RideMode,
+    batteryCapacityWh: Double,
+    onDismiss: () -> Unit,
+    onSkip: () -> Unit,
+    onStartWithSoc: (socPct: Int, mode: RideMode) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var socFloat by remember { mutableFloatStateOf(initialSocPct.toFloat()) }
+    var selectedMode by remember { mutableStateOf(initialMode) }
+
+    val socInt = socFloat.roundToInt().coerceIn(0, 100)
+    val estRange = EvRangeMath.estimateRemainingRangeKm(
+        currentSocPct = socInt,
+        whPerKm = selectedMode.whPerKm,
+        capacityWh = batteryCapacityWh
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = { Text(strings.startSocDialogTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = strings.startSocDialogBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$socInt%",
+                        style = TabularMetricStyle.copy(fontSize = 26.sp),
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "${strings.rangeEstLabel}: ${estRange.roundToInt()} km",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textPrimary
+                    )
+                }
+
+                Slider(
+                    value = socFloat,
+                    onValueChange = { socFloat = it },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                        inactiveTrackColor = palette.background
+                    )
+                )
+
+                Text(
+                    text = strings.rideModeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RideMode.entries.forEach { mode ->
+                        val active = selectedMode == mode
+                        Button(
+                            onClick = { selectedMode = mode },
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (active) palette.accent else palette.background,
+                                contentColor = if (active) palette.onAccent else palette.textPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                        ) {
+                            Text(
+                                text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) palette.onAccent else palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onStartWithSoc(socInt, selectedMode) }) {
+                Text(strings.startNowAction, color = palette.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) {
+                Text(strings.skipSocAction, color = palette.textSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -465,11 +718,12 @@ private fun TelemetryCell(label: String, value: String, modifier: Modifier = Mod
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = palette.textSecondary
+            color = palette.textSecondary,
+            maxLines = 1
         )
         Text(
             text = value,
-            style = TabularMetricStyle.copy(fontSize = 18.sp),
+            style = TabularMetricStyle.copy(fontSize = 17.sp),
             color = palette.textPrimary,
             maxLines = 1
         )
