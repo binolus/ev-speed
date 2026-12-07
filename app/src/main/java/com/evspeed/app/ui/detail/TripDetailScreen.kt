@@ -55,10 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.RoutePoint
 import com.evspeed.app.data.RoutePointCodec
 import com.evspeed.app.share.TouringCardRenderer
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,8 @@ fun TripDetailScreen(
 ) {
     val context = LocalContext.current
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val dao = remember(context) { AppDatabase.getInstance(context).tripDao() }
     val trip by dao.observeTripById(tripId).collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
@@ -94,7 +98,7 @@ fun TripDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Detail Rute",
+                        text = strings.tripDetailTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary
                     )
@@ -103,7 +107,7 @@ fun TripDetailScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali",
+                            contentDescription = strings.backContentDesc,
                             tint = palette.textPrimary
                         )
                     }
@@ -113,7 +117,7 @@ fun TripDetailScreen(
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Hapus rute",
+                                contentDescription = strings.deleteRouteContentDesc,
                                 tint = palette.textSecondary
                             )
                         }
@@ -135,7 +139,7 @@ fun TripDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Memuat data perjalanan...",
+                    text = strings.loadingTrip,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -188,13 +192,13 @@ fun TripDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailMetricCard(
-                    label = "Jarak Tempuh",
+                    label = strings.distanceLabel,
                     value = "${Formatters.formatDistanceKm(currentTrip.distanceMeters)} km",
                     highlight = true,
                     modifier = Modifier.weight(1f)
                 )
                 DetailMetricCard(
-                    label = "Durasi",
+                    label = strings.durationLabel,
                     value = Formatters.formatDuration(currentTrip.durationMillis),
                     highlight = false,
                     modifier = Modifier.weight(1f)
@@ -206,14 +210,14 @@ fun TripDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailMetricCard(
-                    label = "Rata-rata",
-                    value = "${Formatters.formatSpeedOneDecimal(currentTrip.avgSpeedKmh)} km/j",
+                    label = strings.averageLabel,
+                    value = "${Formatters.formatSpeedOneDecimal(currentTrip.avgSpeedKmh)} ${strings.speedUnit}",
                     highlight = false,
                     modifier = Modifier.weight(1f)
                 )
                 DetailMetricCard(
-                    label = "Top Speed",
-                    value = "${Formatters.formatSpeedInt(currentTrip.topSpeedKmh)} km/j",
+                    label = strings.topSpeedLabel,
+                    value = "${Formatters.formatSpeedInt(currentTrip.topSpeedKmh)} ${strings.speedUnit}",
                     highlight = false,
                     modifier = Modifier.weight(1f)
                 )
@@ -237,10 +241,11 @@ fun TripDetailScreen(
                             TouringCardRenderer.renderAndShare(
                                 context = context,
                                 trip = currentTrip,
-                                isDark = palette.isDark
+                                isDark = palette.isDark,
+                                language = settings.language
                             )
                         } catch (e: Exception) {
-                            shareError = "Gagal membuat kartu touring: ${e.message ?: "error"}"
+                            shareError = "${strings.shareCardFailedPrefix} ${e.message ?: "error"}"
                         } finally {
                             isSharing = false
                         }
@@ -264,7 +269,7 @@ fun TripDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Membuat Kartu...",
+                        text = strings.creatingCard,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.onAccent
                     )
@@ -276,7 +281,7 @@ fun TripDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Bagikan Kartu Touring",
+                        text = strings.shareTouringCard,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.onAccent
                     )
@@ -293,8 +298,8 @@ fun TripDetailScreen(
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("Hapus Rute Ini?") },
-            text = { Text("Data perjalanan dan odometer GPS dari rute ini akan dihapus permanen dari HP.") },
+            title = { Text(strings.deleteTripTitle) },
+            text = { Text(strings.deleteTripBody) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -307,12 +312,12 @@ fun TripDetailScreen(
                         }
                     }
                 ) {
-                    Text("Hapus", color = palette.danger)
+                    Text(strings.deleteAction, color = palette.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Batal", color = palette.textPrimary)
+                    Text(strings.cancelAction, color = palette.textPrimary)
                 }
             }
         )
@@ -360,6 +365,7 @@ private fun OsmRouteMap(
 ) {
     val context = LocalContext.current
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val geoPoints = remember(points, fallbackLat, fallbackLng) {
         if (points.isNotEmpty()) {
             points.map { GeoPoint(it.lat, it.lng) }
@@ -438,7 +444,7 @@ private fun OsmRouteMap(
 
                 val startMarker = Marker(view).apply {
                     position = geoPoints.first()
-                    title = "Titik Awal"
+                    title = strings.startPointMarker
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 }
                 view.overlays.add(startMarker)
@@ -446,7 +452,7 @@ private fun OsmRouteMap(
                 if (geoPoints.size >= 2) {
                     val endMarker = Marker(view).apply {
                         position = geoPoints.last()
-                        title = "Titik Akhir"
+                        title = strings.endPointMarker
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     }
                     view.overlays.add(endMarker)
@@ -474,7 +480,7 @@ private fun OsmRouteMap(
             ) {
                 Icon(
                     imageVector = Icons.Default.CenterFocusStrong,
-                    contentDescription = "Fokus ke rute",
+                    contentDescription = strings.focusRouteContentDesc,
                     tint = palette.accent
                 )
             }

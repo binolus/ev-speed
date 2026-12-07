@@ -44,8 +44,10 @@ import com.evspeed.app.BuildConfig
 import com.evspeed.app.backup.BackupManager
 import com.evspeed.app.backup.BackupPayload
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.update.GitHubUpdateManager
@@ -59,6 +61,7 @@ import java.util.Locale
 fun SettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val tripDao = remember(context) { AppDatabase.getInstance(context).tripDao() }
     val gpsMetersNullable by tripDao.observeTotalDistanceMeters().collectAsStateWithLifecycle(initialValue = 0.0)
@@ -69,7 +72,6 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
     var showBaseOdoDialog by remember { mutableStateOf(false) }
 
-    // Backup & restore state
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var pendingRestorePayload by remember { mutableStateOf<BackupPayload?>(null) }
@@ -79,13 +81,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         isBackupBusy = true
-        backupStatus = "Menyiapkan file backup..."
+        backupStatus = strings.preparingBackup
         scope.launch {
             try {
                 val summary = BackupManager.exportToUri(context, uri)
-                backupStatus = "Backup tersimpan (${summary.tripCount} trip, ${summary.serviceItemCount} komponen servis, ${summary.serviceLogCount} riwayat servis)."
+                backupStatus = if (settings.language == AppLanguage.EN) {
+                    "Backup saved (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs)."
+                } else {
+                    "Backup tersimpan (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} log servis)."
+                }
             } catch (e: Exception) {
-                backupStatus = "Gagal ekspor backup: ${e.message ?: "error"}"
+                backupStatus = "Error: ${e.message ?: "export failed"}"
             } finally {
                 isBackupBusy = false
             }
@@ -97,21 +103,20 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         isBackupBusy = true
-        backupStatus = "Membaca file backup..."
+        backupStatus = strings.readingBackup
         scope.launch {
             try {
                 val payload = BackupManager.parseFromUri(context, uri)
                 pendingRestorePayload = payload
                 backupStatus = null
             } catch (e: Exception) {
-                backupStatus = "File tidak valid: ${e.message ?: "error"}"
+                backupStatus = "Error: ${e.message ?: "invalid file"}"
             } finally {
                 isBackupBusy = false
             }
         }
     }
 
-    // GitHub update state
     var repoInput by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
@@ -128,12 +133,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = "Pengaturan",
+            text = strings.settingsTitle,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary
         )
 
-        // Section 1: Tema Gaya Tesla
+        // Section 1: Theme
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -144,12 +149,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Tampilan (Gaya Tesla)",
+                    text = strings.appearanceTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Pilih Carbon Dark untuk berkendara malam atau Tesla White untuk visibilitas siang hari.",
+                    text = strings.appearanceBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -157,14 +162,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ThemeOptionButton(
-                        label = "Malam (Carbon Dark)",
+                    OptionButton(
+                        label = strings.themeNightLabel,
                         selected = settings.isDarkTheme,
                         onClick = { AppPreferences.setDarkTheme(true) },
                         modifier = Modifier.weight(1f)
                     )
-                    ThemeOptionButton(
-                        label = "Siang (Tesla White)",
+                    OptionButton(
+                        label = strings.themeDayLabel,
                         selected = !settings.isDarkTheme,
                         onClick = { AppPreferences.setDarkTheme(false) },
                         modifier = Modifier.weight(1f)
@@ -173,7 +178,47 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Section 2: Odometer Motor
+        // Section 2: Language
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.languageTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = strings.languageBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OptionButton(
+                        label = "Bahasa Indonesia",
+                        selected = settings.language == AppLanguage.ID,
+                        onClick = { AppPreferences.setLanguage(AppLanguage.ID) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OptionButton(
+                        label = "English",
+                        selected = settings.language == AppLanguage.EN,
+                        onClick = { AppPreferences.setLanguage(AppLanguage.EN) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Section 3: EV Odometer
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -191,23 +236,23 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Odometer EV Total",
+                        text = strings.totalEvOdometerTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "${Formatters.formatOdometerKm(totalOdoKm)} km (Odo awal ${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
+                        text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
                 }
                 TextButton(onClick = { showBaseOdoDialog = true }) {
-                    Text("Ubah", color = palette.accent)
+                    Text(strings.changeAction, color = palette.accent)
                 }
             }
         }
 
-        // Section 3: Backup & Restore
+        // Section 4: Backup & Restore
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -218,12 +263,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Backup & Restore Data",
+                    text = strings.backupRestoreTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Simpan seluruh rute GPS, odometer, dan catatan servis ke file .json (bisa ke HP atau Google Drive).",
+                    text = strings.backupRestoreBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -247,7 +292,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text("Ekspor .json", color = palette.onAccent)
+                        Text(strings.exportJsonCta, color = palette.onAccent)
                     }
                     OutlinedButton(
                         onClick = {
@@ -260,7 +305,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text("Restore .json", color = palette.textPrimary)
+                        Text(strings.restoreJsonCta, color = palette.textPrimary)
                     }
                 }
 
@@ -274,7 +319,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Section 4: Auto-Update via GitHub Releases
+        // Section 5: GitHub Releases Auto-Update
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -290,7 +335,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Update via GitHub Releases",
+                        text = strings.githubUpdateTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary
                     )
@@ -304,7 +349,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 OutlinedTextField(
                     value = repoInput,
                     onValueChange = { repoInput = it },
-                    label = { Text("Repository GitHub (owner/repo)") },
+                    label = { Text(strings.githubRepoLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -341,23 +386,23 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Memeriksa GitHub...", color = palette.onAccent)
+                        Text(strings.checkingGithub, color = palette.onAccent)
                     } else {
-                        Text("Cek Update Terbaru", color = palette.onAccent)
+                        Text(strings.checkUpdateCta, color = palette.onAccent)
                     }
                 }
 
                 when (val result = updateResult) {
                     is UpdateCheckResult.UpToDate -> {
                         Text(
-                            text = "Aplikasi sudah versi terbaru (v${result.currentVersion}).",
+                            text = "${strings.appUpToDatePrefix} (v${result.currentVersion}).",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.success
                         )
                     }
                     is UpdateCheckResult.NoReleaseYet -> {
                         Text(
-                            text = "Belum ada rilis APK yang dipublikasikan di ${result.repo}.",
+                            text = "${strings.noReleaseYetPrefix} ${result.repo}.",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.textSecondary
                         )
@@ -372,7 +417,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     is UpdateCheckResult.UpdateAvailable -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Tersedia versi baru: ${result.releaseName} (${result.tagName})",
+                                text = "${strings.newVersionAvailablePrefix} ${result.releaseName} (${result.tagName})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.accent
                             )
@@ -390,7 +435,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    text = "Mengunduh APK... $downloadProgress%",
+                                    text = "${strings.downloadingApkPrefix} $downloadProgress%",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     color = palette.textSecondary
                                 )
@@ -409,10 +454,10 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                                 )
                                                 val launched = GitHubUpdateManager.launchApkInstaller(context, apkFile)
                                                 if (!launched) {
-                                                    updateActionMessage = "Aktifkan izin Pasang Aplikasi Tidak Dikenal untuk EV Speed, lalu ketuk Unduh & Pasang lagi."
+                                                    updateActionMessage = strings.unknownSourcesHint
                                                 }
                                             } catch (e: Exception) {
-                                                updateActionMessage = "Gagal memasang update: ${e.message ?: "error"}"
+                                                updateActionMessage = "Error: ${e.message ?: "install failed"}"
                                             } finally {
                                                 isDownloadingApk = false
                                             }
@@ -427,7 +472,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                         .fillMaxWidth()
                                         .height(48.dp)
                                 ) {
-                                    Text("Unduh & Pasang APK", color = palette.onAccent)
+                                    Text(strings.downloadAndInstallCta, color = palette.onAccent)
                                 }
                             }
                         }
@@ -465,11 +510,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("Restore Data Backup?") },
+            title = { Text(strings.restoreDialogTitle) },
             text = {
-                Text(
+                val msg = if (settings.language == AppLanguage.EN) {
+                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.serviceLogs.size} logs. Current data will be replaced."
+                } else {
                     "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.serviceLogs.size} riwayat servis. Data saat ini akan diganti dengan isi backup ini."
-                )
+                }
+                Text(msg)
             },
             confirmButton = {
                 TextButton(
@@ -480,21 +528,25 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         scope.launch {
                             try {
                                 val summary = BackupManager.restorePayload(context, toRestore)
-                                backupStatus = "Restore berhasil (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} log servis)."
+                                backupStatus = if (settings.language == AppLanguage.EN) {
+                                    "Restore completed (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs)."
+                                } else {
+                                    "Restore berhasil (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} log servis)."
+                                }
                             } catch (e: Exception) {
-                                backupStatus = "Restore gagal: ${e.message ?: "error"}"
+                                backupStatus = "Error: ${e.message ?: "restore failed"}"
                             } finally {
                                 isBackupBusy = false
                             }
                         }
                     }
                 ) {
-                    Text("Restore Sekarang", color = palette.accent)
+                    Text(strings.restoreNowAction, color = palette.accent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestorePayload = null }) {
-                    Text("Batal", color = palette.textPrimary)
+                    Text(strings.cancelAction, color = palette.textPrimary)
                 }
             }
         )
@@ -502,7 +554,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ThemeOptionButton(
+private fun OptionButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

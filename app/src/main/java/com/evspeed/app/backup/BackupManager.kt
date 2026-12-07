@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.evspeed.app.BuildConfig
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,6 +34,7 @@ object BackupManager {
                 baseOdometerKm = settings.baseOdometerKm,
                 isDarkTheme = settings.isDarkTheme,
                 githubRepo = settings.githubRepo,
+                languageCode = settings.language.code,
                 trips = trips,
                 serviceItems = items,
                 serviceLogs = logs
@@ -89,6 +91,7 @@ object BackupManager {
             AppPreferences.setBaseOdometerKm(payload.baseOdometerKm)
             AppPreferences.setDarkTheme(payload.isDarkTheme)
             AppPreferences.setGithubRepo(payload.githubRepo)
+            AppPreferences.setLanguage(AppLanguage.fromCode(payload.languageCode))
             AppPreferences.markEvItemsSeeded()
 
             BackupSummary(

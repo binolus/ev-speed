@@ -1,6 +1,7 @@
 package com.evspeed.app.ui.service
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +57,7 @@ import com.evspeed.app.service.ServiceStatus
 import com.evspeed.app.service.ServiceStatusCalculator
 import com.evspeed.app.service.ServiceUrgency
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +69,7 @@ import kotlin.math.roundToInt
 fun ServiceScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val db = remember(context) { AppDatabase.getInstance(context) }
     val serviceDao = remember(db) { db.serviceDao() }
     val tripDao = remember(db) { db.tripDao() }
@@ -79,7 +83,6 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
     val currentOdoKm = settings.baseOdometerKm + gpsKm
 
-    // Seed 8 EV-specific items once when user first opens v0.2
     LaunchedEffect(settings.evItemsSeeded) {
         if (!settings.evItemsSeeded) {
             withContext(Dispatchers.IO) {
@@ -96,6 +99,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showBaseOdoDialog by remember { mutableStateOf(false) }
+    var itemToEdit by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToLog by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToDelete by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var logToDelete by remember { mutableStateOf<ServiceLogEntity?>(null) }
@@ -121,7 +125,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Perawatan EV",
+                text = strings.serviceTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = palette.textPrimary
             )
@@ -138,7 +142,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                     tint = palette.accent
                 )
                 Text(
-                    text = " Komponen",
+                    text = " ${strings.addComponentShort}",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.accent
                 )
@@ -147,7 +151,6 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Odometer summary block
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -162,7 +165,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Odometer Motor Saat Ini",
+                        text = strings.currentMotoOdometer,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary
                     )
@@ -172,20 +175,19 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Odo awal ${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                        text = "${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
                 }
                 TextButton(onClick = { showBaseOdoDialog = true }) {
-                    Text("Atur Odo", color = palette.accent)
+                    Text(strings.setOdoAction, color = palette.accent)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Segmented switch: Jadwal vs Riwayat Servis
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,13 +197,13 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SegmentTabButton(
-                title = "Jadwal (${evaluatedItems.size})",
+                title = "${strings.scheduleTabPrefix} (${evaluatedItems.size})",
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
                 modifier = Modifier.weight(1f)
             )
             SegmentTabButton(
-                title = "Riwayat (${logs.size})",
+                title = "${strings.historyTabPrefix} (${logs.size})",
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
                 modifier = Modifier.weight(1f)
@@ -213,9 +215,9 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         if (selectedTab == 0) {
             if (evaluatedItems.isEmpty()) {
                 EmptyServiceBlock(
-                    title = "Belum ada komponen terpantau",
-                    body = "Tambahkan komponen perawatan motor listrik untuk memantau jadwal servis berdasarkan kilometer GPS.",
-                    actionLabel = "Tambah Komponen",
+                    title = strings.emptyServiceTitle,
+                    body = strings.emptyServiceBody,
+                    actionLabel = strings.addComponentAction,
                     onAction = { showAddDialog = true }
                 )
             } else {
@@ -228,6 +230,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         ServiceItemRow(
                             item = item,
                             status = status,
+                            onEdit = { itemToEdit = item },
                             onLogService = { itemToLog = item },
                             onDelete = { itemToDelete = item }
                         )
@@ -237,9 +240,9 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         } else {
             if (logs.isEmpty()) {
                 EmptyServiceBlock(
-                    title = "Belum ada catatan servis",
-                    body = "Saat kamu menekan Catat Servis pada salah satu komponen di tab Jadwal, riwayat tanggal, kilometer, dan biayanya akan tersimpan di sini.",
-                    actionLabel = "Lihat Jadwal",
+                    title = strings.emptyLogsTitle,
+                    body = strings.emptyLogsBody,
+                    actionLabel = strings.viewScheduleAction,
                     onAction = { selectedTab = 0 }
                 )
             } else {
@@ -272,13 +275,53 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     if (showAddDialog) {
-        AddServiceItemDialog(
-            currentOdometerKm = currentOdoKm,
+        ServiceItemEditorDialog(
+            title = strings.addComponentTitle,
+            initialName = "",
+            initialIntervalKm = "5000",
+            initialIntervalDays = "180",
+            initialLastOdometerKm = Formatters.formatOdometerKm(currentOdoKm),
+            initialNotes = "",
             onDismiss = { showAddDialog = false },
-            onSave = { newItem ->
+            onSave = { name, intervalKm, intervalDays, lastOdoKm, notes ->
                 showAddDialog = false
                 scope.launch(Dispatchers.IO) {
-                    serviceDao.insertItem(newItem)
+                    serviceDao.insertItem(
+                        ServiceItemEntity(
+                            name = name,
+                            intervalKm = intervalKm,
+                            intervalDays = intervalDays,
+                            lastServiceOdometerKm = lastOdoKm,
+                            lastServiceDateMillis = System.currentTimeMillis(),
+                            notes = notes
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    itemToEdit?.let { editing ->
+        ServiceItemEditorDialog(
+            title = strings.editComponentTitle,
+            initialName = editing.name,
+            initialIntervalKm = editing.intervalKm?.toString().orEmpty(),
+            initialIntervalDays = editing.intervalDays?.toString().orEmpty(),
+            initialLastOdometerKm = Formatters.formatOdometerKm(editing.lastServiceOdometerKm),
+            initialNotes = editing.notes,
+            onDismiss = { itemToEdit = null },
+            onSave = { name, intervalKm, intervalDays, lastOdoKm, notes ->
+                itemToEdit = null
+                scope.launch(Dispatchers.IO) {
+                    serviceDao.updateItem(
+                        editing.copy(
+                            name = name,
+                            intervalKm = intervalKm,
+                            intervalDays = intervalDays,
+                            lastServiceOdometerKm = lastOdoKm,
+                            notes = notes
+                        )
+                    )
                 }
             }
         )
@@ -320,8 +363,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("Hapus Komponen?") },
-            text = { Text("${target.name} akan dihapus dari daftar pemantauan servis.") },
+            title = { Text(strings.deleteComponentTitle) },
+            text = { Text("${target.name} ${strings.deleteComponentBodySuffix}") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -331,12 +374,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 ) {
-                    Text("Hapus", color = palette.danger)
+                    Text(strings.deleteAction, color = palette.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemToDelete = null }) {
-                    Text("Batal", color = palette.textPrimary)
+                    Text(strings.cancelAction, color = palette.textPrimary)
                 }
             }
         )
@@ -348,8 +391,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("Hapus Riwayat Servis?") },
-            text = { Text("Catatan servis ${target.itemName} pada ${Formatters.formatDateOnly(target.serviceDateMillis)} akan dihapus.") },
+            title = { Text(strings.deleteLogTitle) },
+            text = { Text("${target.itemName} (${Formatters.formatDateOnly(target.serviceDateMillis)})") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -359,12 +402,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 ) {
-                    Text("Hapus", color = palette.danger)
+                    Text(strings.deleteAction, color = palette.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { logToDelete = null }) {
-                    Text("Batal", color = palette.textPrimary)
+                    Text(strings.cancelAction, color = palette.textPrimary)
                 }
             }
         )
@@ -398,25 +441,29 @@ private fun SegmentTabButton(
 private fun ServiceItemRow(
     item: ServiceItemEntity,
     status: ServiceStatus,
+    onEdit: () -> Unit,
     onLogService: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val statusColor = when (status.urgency) {
         ServiceUrgency.OVERDUE -> palette.danger
         ServiceUrgency.DUE_SOON -> palette.warning
         ServiceUrgency.OK -> palette.accent
     }
     val statusLabel = when (status.urgency) {
-        ServiceUrgency.OVERDUE -> "Lewat Jadwal"
-        ServiceUrgency.DUE_SOON -> "Segera Servis"
-        ServiceUrgency.OK -> "Aman"
+        ServiceUrgency.OVERDUE -> strings.statusOverdue
+        ServiceUrgency.DUE_SOON -> strings.statusDueSoon
+        ServiceUrgency.OK -> strings.statusOk
     }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -448,7 +495,6 @@ private fun ServiceItemRow(
                 )
             }
 
-            // Progress bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -471,31 +517,47 @@ private fun ServiceItemRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val kmText = status.remainingKm?.let { rem ->
-                    if (rem <= 0.0) "Lewat ${(-rem).roundToInt()} km" else "Sisa ${rem.roundToInt()} km"
+                    if (rem <= 0.0) {
+                        "${strings.overdueByKmPrefix} ${(-rem).roundToInt()} km"
+                    } else {
+                        "${strings.remainingKmPrefix} ${rem.roundToInt()} km"
+                    }
                 }
                 val dayText = status.remainingDays?.let { rem ->
-                    if (rem <= 0L) "Lewat ${-rem} hari" else "Sisa $rem hari"
+                    if (rem <= 0L) {
+                        "${strings.overdueByDaysPrefix} ${-rem} ${strings.daysUnit}"
+                    } else {
+                        "${strings.remainingDaysPrefix} $rem ${strings.daysUnit}"
+                    }
                 }
                 val summary = listOfNotNull(kmText, dayText).joinToString(" · ")
 
                 Text(
-                    text = summary.ifEmpty { "Tanpa batas interval" },
+                    text = summary.ifEmpty { strings.noIntervalLabel },
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textSecondary,
                     modifier = Modifier.weight(1f)
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "${strings.editComponentAction} ${item.name}",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Hapus ${item.name}",
+                            contentDescription = "${strings.deleteAction} ${item.name}",
                             tint = palette.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     TextButton(onClick = onLogService) {
-                        Text("Catat Servis", color = palette.accent)
+                        Text(strings.logServiceAction, color = palette.accent)
                     }
                 }
             }
@@ -509,6 +571,7 @@ private fun ServiceLogRow(
     onDelete: () -> Unit
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -545,7 +608,7 @@ private fun ServiceLogRow(
         IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = Icons.Default.Delete,
-                contentDescription = "Hapus riwayat",
+                contentDescription = strings.deleteAction,
                 tint = palette.textSecondary,
                 modifier = Modifier.size(18.dp)
             )
@@ -594,24 +657,25 @@ fun BaseOdometerDialog(
     onSave: (Double) -> Unit
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     var input by remember { mutableStateOf(Formatters.formatOdometerKm(currentBaseKm)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text("Atur Odometer Awal Motor") },
+        title = { Text(strings.baseOdoTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Masukkan angka odometer awal motor sebelum memakai aplikasi ini (km). Total odometer EV akan otomatis ditambah jarak GPS dari semua trip.",
+                    text = strings.baseOdoBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Odometer Awal (km)") },
+                    label = { Text(strings.baseOdoField) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
@@ -624,62 +688,76 @@ fun BaseOdometerDialog(
                     onSave(parsed)
                 }
             ) {
-                Text("Simpan", color = palette.accent)
+                Text(strings.saveAction, color = palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = palette.textPrimary)
+                Text(strings.cancelAction, color = palette.textPrimary)
             }
         }
     )
 }
 
 @Composable
-private fun AddServiceItemDialog(
-    currentOdometerKm: Double,
+private fun ServiceItemEditorDialog(
+    title: String,
+    initialName: String,
+    initialIntervalKm: String,
+    initialIntervalDays: String,
+    initialLastOdometerKm: String,
+    initialNotes: String,
     onDismiss: () -> Unit,
-    onSave: (ServiceItemEntity) -> Unit
+    onSave: (name: String, intervalKm: Int?, intervalDays: Int?, lastOdometerKm: Double, notes: String) -> Unit
 ) {
     val palette = EvTheme.colors
-    var name by remember { mutableStateOf("") }
-    var intervalKmText by remember { mutableStateOf("5000") }
-    var intervalDaysText by remember { mutableStateOf("180") }
-    var notes by remember { mutableStateOf("") }
+    val strings = LocalAppStrings.current
+    var name by remember { mutableStateOf(initialName) }
+    var intervalKmText by remember { mutableStateOf(initialIntervalKm) }
+    var intervalDaysText by remember { mutableStateOf(initialIntervalDays) }
+    var lastOdoText by remember { mutableStateOf(initialLastOdometerKm) }
+    var notes by remember { mutableStateOf(initialNotes) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text("Tambah Komponen EV") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama komponen") },
-                    placeholder = { Text("Contoh: Kampas Rem Depan") },
+                    label = { Text(strings.componentNameLabel) },
+                    placeholder = { Text(strings.componentNameHint) },
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = intervalKmText,
                     onValueChange = { intervalKmText = it },
-                    label = { Text("Interval jarak (km)") },
+                    label = { Text(strings.intervalKmLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value = intervalDaysText,
                     onValueChange = { intervalDaysText = it },
-                    label = { Text("Interval waktu (hari)") },
+                    label = { Text(strings.intervalDaysLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(
+                    value = lastOdoText,
+                    onValueChange = { lastOdoText = it },
+                    label = { Text(strings.lastServiceOdoLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Catatan (opsional)") },
+                    label = { Text(strings.notesOptionalLabel) },
                     singleLine = true
                 )
             }
@@ -690,24 +768,16 @@ private fun AddServiceItemDialog(
                 onClick = {
                     val kmInt = intervalKmText.toIntOrNull()?.takeIf { it > 0 }
                     val daysInt = intervalDaysText.toIntOrNull()?.takeIf { it > 0 }
-                    onSave(
-                        ServiceItemEntity(
-                            name = name.trim(),
-                            intervalKm = kmInt,
-                            intervalDays = daysInt,
-                            lastServiceOdometerKm = currentOdometerKm,
-                            lastServiceDateMillis = System.currentTimeMillis(),
-                            notes = notes.trim()
-                        )
-                    )
+                    val lastOdo = lastOdoText.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    onSave(name.trim(), kmInt, daysInt, lastOdo, notes.trim())
                 }
             ) {
-                Text("Simpan", color = palette.accent)
+                Text(strings.saveAction, color = palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = palette.textPrimary)
+                Text(strings.cancelAction, color = palette.textPrimary)
             }
         }
     )
@@ -721,6 +791,7 @@ private fun LogServiceDialog(
     onConfirm: (odometerKm: Double, costIdr: Long, notes: String) -> Unit
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     var odoInput by remember { mutableStateOf(Formatters.formatOdometerKm(suggestedOdometerKm)) }
     var costInput by remember { mutableStateOf("") }
     var notesInput by remember { mutableStateOf("") }
@@ -730,27 +801,27 @@ private fun LogServiceDialog(
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text("Catat Servis: ${item.name}") },
+        title = { Text("${strings.logServiceTitlePrefix} ${item.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = odoInput,
                     onValueChange = { odoInput = it },
-                    label = { Text("Odometer saat servis (km)") },
+                    label = { Text(strings.serviceOdoLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
                 OutlinedTextField(
                     value = costInput,
                     onValueChange = { costInput = it },
-                    label = { Text("Biaya Rp (opsional)") },
+                    label = { Text(strings.costOptionalLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value = notesInput,
                     onValueChange = { notesInput = it },
-                    label = { Text("Catatan bengkel / part (opsional)") },
+                    label = { Text(strings.workshopNotesLabel) },
                     singleLine = true
                 )
             }
@@ -764,12 +835,12 @@ private fun LogServiceDialog(
                     onConfirm(odo, cost, notesInput.trim())
                 }
             ) {
-                Text("Simpan Servis", color = palette.accent)
+                Text(strings.saveServiceAction, color = palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = palette.textPrimary)
+                Text(strings.cancelAction, color = palette.textPrimary)
             }
         }
     )

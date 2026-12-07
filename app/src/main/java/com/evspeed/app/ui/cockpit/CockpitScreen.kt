@@ -63,6 +63,7 @@ import com.evspeed.app.tracking.GpsSignalState
 import com.evspeed.app.tracking.LocationTrackingService
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularHeroStyle
 import com.evspeed.app.ui.theme.TabularMetricStyle
@@ -75,6 +76,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     val state by TrackingRepository.uiState.collectAsStateWithLifecycle()
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
 
     var hasFineLocation by remember { mutableStateOf(hasFinePermission(context)) }
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
@@ -179,7 +181,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 ) {
                     Icon(
                         imageVector = if (settings.isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = if (settings.isDarkTheme) "Ganti ke mode siang" else "Ganti ke mode malam",
+                        contentDescription = if (settings.isDarkTheme) strings.switchToLight else strings.switchToDark,
                         tint = palette.textSecondary
                     )
                 }
@@ -210,7 +212,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     maxLines = 1
                 )
                 Text(
-                    text = "km/j",
+                    text = strings.speedUnit,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -245,7 +247,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { TrackingRepository.clearError() }) {
-                            Text("Tutup", color = palette.accent)
+                            Text(strings.closeAction, color = palette.accent)
                         }
                     }
                 }
@@ -269,17 +271,17 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     TelemetryCell(
-                        label = "Trip",
+                        label = strings.tripLabel,
                         value = "${Formatters.formatDistanceKm(state.distanceMeters)} km",
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryCell(
-                        label = "Top Speed",
-                        value = "${Formatters.formatSpeedInt(state.topSpeedKmh)} km/j",
+                        label = strings.topSpeedLabel,
+                        value = "${Formatters.formatSpeedInt(state.topSpeedKmh)} ${strings.speedUnit}",
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryCell(
-                        label = "Durasi",
+                        label = strings.durationLabel,
                         value = Formatters.formatDuration(state.elapsedMillis),
                         modifier = Modifier.weight(1f)
                     )
@@ -330,16 +332,16 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Menyimpan Rute...",
+                        text = strings.savingRoute,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary
                     )
                 } else {
                     Text(
                         text = when {
-                            !hasFineLocation -> "Aktifkan Izin Lokasi"
-                            isRecording -> "Selesai & Simpan Rute"
-                            else -> "Mulai Rekam Rute"
+                            !hasFineLocation -> strings.enableLocationCta
+                            isRecording -> strings.stopAndSaveCta
+                            else -> strings.startRouteCta
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = if (isRecording) palette.onDanger else palette.onAccent
@@ -353,6 +355,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun RecordingStatusBadge() {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -368,7 +371,7 @@ private fun RecordingStatusBadge() {
                 .background(palette.danger)
         )
         Text(
-            text = "Merekam",
+            text = strings.recordingBadge,
             style = MaterialTheme.typography.labelMedium,
             color = palette.textPrimary
         )
@@ -382,15 +385,16 @@ private fun GpsStatusChip(
     accuracyMeters: Float?
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val (label, dotColor) = when {
         !hasPermission || gpsSignal == GpsSignalState.PERMISSION_REQUIRED ->
-            "Izin Lokasi" to palette.danger
+            strings.gpsPermissionNeededChip to palette.danger
         gpsSignal == GpsSignalState.READY && accuracyMeters != null ->
             "GPS ${accuracyMeters.roundToInt()}m" to palette.accent
         gpsSignal == GpsSignalState.WEAK && accuracyMeters != null ->
             "GPS ${accuracyMeters.roundToInt()}m" to palette.warning
         else ->
-            "Mencari GPS" to palette.warning
+            strings.gpsSearchingChip to palette.warning
     }
 
     Row(
@@ -418,6 +422,7 @@ private fun GpsStatusChip(
 @Composable
 private fun SpeedProgressBar(speedKmh: Float, maxSpeedKmh: Float) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val fraction = (speedKmh / maxSpeedKmh).coerceIn(0f, 1f)
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -444,7 +449,7 @@ private fun SpeedProgressBar(speedKmh: Float, maxSpeedKmh: Float) {
         ) {
             Text("0", style = MaterialTheme.typography.labelMedium)
             Text("60", style = MaterialTheme.typography.labelMedium)
-            Text("120 km/j", style = MaterialTheme.typography.labelMedium)
+            Text("120 ${strings.speedUnit}", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -474,6 +479,7 @@ private fun TelemetryCell(label: String, value: String, modifier: Modifier = Mod
 @Composable
 private fun PermissionCard(onGrantClick: () -> Unit) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = palette.surface,
@@ -484,11 +490,11 @@ private fun PermissionCard(onGrantClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Izin Lokasi GPS Diperlukan",
+                text = strings.permissionTitle,
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "EV Speed membaca kecepatan asli motor dan merekam rute perjalanan menggunakan GPS HP.",
+                text = strings.permissionBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary
             )
@@ -498,7 +504,7 @@ private fun PermissionCard(onGrantClick: () -> Unit) {
                 border = BorderStroke(1.dp, palette.accent),
                 modifier = Modifier.height(48.dp)
             ) {
-                Text("Berikan Izin Lokasi", color = palette.accent)
+                Text(strings.grantLocationCta, color = palette.accent)
             }
         }
     }
@@ -507,6 +513,7 @@ private fun PermissionCard(onGrantClick: () -> Unit) {
 @Composable
 private fun BackgroundLocationBanner(onOpenSettings: () -> Unit) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
@@ -518,14 +525,14 @@ private fun BackgroundLocationBanner(onOpenSettings: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Agar rekaman stabil saat layar mati, izinkan akses lokasi sepanjang waktu.",
+                text = strings.backgroundBannerText,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textPrimary,
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))
             TextButton(onClick = onOpenSettings) {
-                Text("Pengaturan", color = palette.accent)
+                Text(strings.settingsAction, color = palette.accent)
             }
         }
     }

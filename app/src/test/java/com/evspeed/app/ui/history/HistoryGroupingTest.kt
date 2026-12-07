@@ -1,5 +1,6 @@
 package com.evspeed.app.ui.history
 
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.TripEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,6 +52,26 @@ class HistoryGroupingTest {
         assertEquals("2026-12-04", groups[2].dateKey)
         assertTrue(groups[2].headerLabel.contains("2026"))
         assertEquals(3200.0, groups[2].totalDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun `uses English labels when AppLanguage EN selected`() {
+        val now = ZonedDateTime.of(2026, 12, 7, 18, 0, 0, 0, jakartaZone)
+        val nowMillis = now.toInstant().toEpochMilli()
+        val todayTrip = ZonedDateTime.of(2026, 12, 7, 8, 0, 0, 0, jakartaZone).toInstant().toEpochMilli()
+        val yesterdayTrip = ZonedDateTime.of(2026, 12, 6, 8, 0, 0, 0, jakartaZone).toInstant().toEpochMilli()
+
+        val groups = groupTripsByDate(
+            trips = listOf(
+                fakeTrip(1L, todayTrip, 1000.0),
+                fakeTrip(2L, yesterdayTrip, 2000.0)
+            ),
+            nowMillis = nowMillis,
+            zoneId = jakartaZone,
+            language = AppLanguage.EN
+        )
+        assertEquals("Today", groups[0].headerLabel)
+        assertEquals("Yesterday", groups[1].headerLabel)
     }
 
     private fun fakeTrip(id: Long, startedAt: Long, distanceMeters: Double): TripEntity {

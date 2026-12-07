@@ -1,5 +1,6 @@
 package com.evspeed.app.ui.history
 
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.TripEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -14,12 +15,14 @@ data class TripDateGroup(
     val trips: List<TripEntity>
 )
 
-private val dateHeaderFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale("id", "ID"))
+private val idDateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale("id", "ID"))
+private val enDateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale.ENGLISH)
 
 fun groupTripsByDate(
     trips: List<TripEntity>,
     nowMillis: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    language: AppLanguage = AppLanguage.ID
 ): List<TripDateGroup> {
     if (trips.isEmpty()) return emptyList()
 
@@ -34,7 +37,7 @@ fun groupTripsByDate(
         .entries
         .sortedByDescending { it.key }
         .map { (date, dayTrips) ->
-            val label = formatDateHeaderLabel(date, today, yesterday)
+            val label = formatDateHeaderLabel(date, today, yesterday, language)
             TripDateGroup(
                 dateKey = date.toString(),
                 headerLabel = label,
@@ -47,11 +50,15 @@ fun groupTripsByDate(
 private fun formatDateHeaderLabel(
     date: LocalDate,
     today: LocalDate,
-    yesterday: LocalDate
+    yesterday: LocalDate,
+    language: AppLanguage
 ): String {
     return when (date) {
-        today -> "Hari Ini"
-        yesterday -> "Kemarin"
-        else -> date.format(dateHeaderFormatter)
+        today -> if (language == AppLanguage.EN) "Today" else "Hari Ini"
+        yesterday -> if (language == AppLanguage.EN) "Yesterday" else "Kemarin"
+        else -> {
+            val fmt = if (language == AppLanguage.EN) enDateFormatter else idDateFormatter
+            date.format(fmt)
+        }
     }
 }

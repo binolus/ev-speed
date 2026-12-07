@@ -13,10 +13,12 @@ import android.net.Uri
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.RoutePoint
 import com.evspeed.app.data.RoutePointCodec
 import com.evspeed.app.data.TripEntity
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.stringsFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,9 +29,15 @@ object TouringCardRenderer {
     private const val CARD_WIDTH = 1080
     private const val CARD_HEIGHT = 1350
 
-    suspend fun renderAndShare(context: Context, trip: TripEntity, isDark: Boolean = true) {
+    suspend fun renderAndShare(
+        context: Context,
+        trip: TripEntity,
+        isDark: Boolean = true,
+        language: AppLanguage = AppLanguage.ID
+    ) {
+        val strings = stringsFor(language)
         val uri = withContext(Dispatchers.IO) {
-            val bitmap = renderBitmap(trip, isDark)
+            val bitmap = renderBitmap(trip, isDark, language)
             try {
                 saveBitmapToCache(context, trip.id, bitmap)
             } finally {
@@ -45,12 +53,17 @@ object TouringCardRenderer {
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(shareIntent, "Bagikan Kartu Touring")
+        val chooser = Intent.createChooser(shareIntent, strings.shareTouringCard)
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
 
-    internal fun renderBitmap(trip: TripEntity, isDark: Boolean = true): Bitmap {
+    internal fun renderBitmap(
+        trip: TripEntity,
+        isDark: Boolean = true,
+        language: AppLanguage = AppLanguage.ID
+    ): Bitmap {
+        val strings = stringsFor(language)
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -123,7 +136,8 @@ object TouringCardRenderer {
             textSize = 26f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText("Ringkasan Rute GPS", margin, 874f, subPaint)
+        val subtitle = if (language == AppLanguage.EN) "GPS Route Summary" else "Ringkasan Rute GPS"
+        canvas.drawText(subtitle, margin, 874f, subPaint)
 
         // 2x2 Telemetry grid
         val gridTop = 924f
@@ -134,7 +148,7 @@ object TouringCardRenderer {
         drawMetricBox(
             canvas = canvas,
             rect = RectF(margin, gridTop, margin + cellWidth, gridTop + cellHeight),
-            label = "Jarak Tempuh",
+            label = strings.distanceLabel,
             value = "${Formatters.formatDistanceKm(trip.distanceMeters)} km",
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
@@ -143,7 +157,7 @@ object TouringCardRenderer {
         drawMetricBox(
             canvas = canvas,
             rect = RectF(margin + cellWidth + cellGap, gridTop, CARD_WIDTH - margin, gridTop + cellHeight),
-            label = "Durasi",
+            label = strings.durationLabel,
             value = Formatters.formatDuration(trip.durationMillis),
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
@@ -154,8 +168,8 @@ object TouringCardRenderer {
         drawMetricBox(
             canvas = canvas,
             rect = RectF(margin, row2Top, margin + cellWidth, row2Top + cellHeight),
-            label = "Rata-rata",
-            value = "${Formatters.formatSpeedOneDecimal(trip.avgSpeedKmh)} km/j",
+            label = strings.averageLabel,
+            value = "${Formatters.formatSpeedOneDecimal(trip.avgSpeedKmh)} ${strings.speedUnit}",
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
             valueColor = textPrimary
@@ -163,8 +177,8 @@ object TouringCardRenderer {
         drawMetricBox(
             canvas = canvas,
             rect = RectF(margin + cellWidth + cellGap, row2Top, CARD_WIDTH - margin, row2Top + cellHeight),
-            label = "Top Speed",
-            value = "${Formatters.formatSpeedInt(trip.topSpeedKmh)} km/j",
+            label = strings.topSpeedLabel,
+            value = "${Formatters.formatSpeedInt(trip.topSpeedKmh)} ${strings.speedUnit}",
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
             valueColor = textPrimary

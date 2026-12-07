@@ -20,6 +20,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -39,6 +40,8 @@ import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.cockpit.CockpitScreen
 import com.evspeed.app.ui.detail.TripDetailScreen
 import com.evspeed.app.ui.history.HistoryScreen
+import com.evspeed.app.ui.i18n.LocalAppStrings
+import com.evspeed.app.ui.i18n.stringsFor
 import com.evspeed.app.ui.service.ServiceScreen
 import com.evspeed.app.ui.settings.SettingsScreen
 import com.evspeed.app.ui.theme.EvSpeedTheme
@@ -87,8 +90,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            EvSpeedTheme(darkTheme = settings.isDarkTheme) {
-                EvSpeedRoot()
+            CompositionLocalProvider(LocalAppStrings provides stringsFor(settings.language)) {
+                EvSpeedTheme(darkTheme = settings.isDarkTheme) {
+                    EvSpeedRoot()
+                }
             }
         }
     }
@@ -97,6 +102,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun EvSpeedRoot() {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -110,10 +116,10 @@ private fun EvSpeedRoot() {
     }
 
     val tabs = listOf(
-        NavTab(Routes.COCKPIT, "Kokpit", Icons.Default.Speed),
-        NavTab(Routes.HISTORY, "Riwayat", Icons.AutoMirrored.Filled.List),
-        NavTab(Routes.SERVICE, "Servis", Icons.Default.Build),
-        NavTab(Routes.SETTINGS, "Atur", Icons.Default.Settings)
+        NavTab(Routes.COCKPIT, strings.navCockpit, Icons.Default.Speed),
+        NavTab(Routes.HISTORY, strings.navHistory, Icons.AutoMirrored.Filled.List),
+        NavTab(Routes.SERVICE, strings.navService, Icons.Default.Build),
+        NavTab(Routes.SETTINGS, strings.navSettings, Icons.Default.Settings)
     )
     val showBottomBar = tabs.any { it.route == currentRoute }
 

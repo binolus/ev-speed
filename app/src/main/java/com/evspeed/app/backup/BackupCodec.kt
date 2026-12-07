@@ -13,6 +13,7 @@ data class BackupPayload(
     val baseOdometerKm: Double,
     val isDarkTheme: Boolean,
     val githubRepo: String,
+    val languageCode: String = "id",
     val trips: List<TripEntity>,
     val serviceItems: List<ServiceItemEntity>,
     val serviceLogs: List<ServiceLogEntity>
@@ -33,6 +34,7 @@ object BackupCodec {
                 put("baseOdometerKm", payload.baseOdometerKm)
                 put("isDarkTheme", payload.isDarkTheme)
                 put("githubRepo", payload.githubRepo)
+                put("language", payload.languageCode)
             })
             put("trips", JSONArray().apply {
                 payload.trips.forEach { t ->
@@ -110,6 +112,7 @@ object BackupCodec {
         val isDarkTheme = settingsObj.optBoolean("isDarkTheme", true)
         val githubRepo = settingsObj.optString("githubRepo", "binolus/ev-speed")
             .ifBlank { "binolus/ev-speed" }
+        val languageCode = settingsObj.optString("language", "id").ifBlank { "id" }
 
         val tripsArr = root.optJSONArray("trips") ?: JSONArray()
         val trips = ArrayList<TripEntity>(tripsArr.length())
@@ -178,6 +181,7 @@ object BackupCodec {
             baseOdometerKm = baseOdometerKm,
             isDarkTheme = isDarkTheme,
             githubRepo = githubRepo,
+            languageCode = languageCode,
             trips = trips,
             serviceItems = serviceItems,
             serviceLogs = serviceLogs

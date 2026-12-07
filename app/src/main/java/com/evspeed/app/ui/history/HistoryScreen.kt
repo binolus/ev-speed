@@ -31,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.TripEntity
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
 
@@ -44,11 +46,15 @@ fun HistoryScreen(
 ) {
     val context = LocalContext.current
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val dao = remember(context) { AppDatabase.getInstance(context).tripDao() }
     val trips by dao.observeAllTrips().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val totalDistanceMeters = remember(trips) { trips.sumOf { it.distanceMeters } }
-    val dateGroups = remember(trips) { groupTripsByDate(trips) }
+    val dateGroups = remember(trips, settings.language) {
+        groupTripsByDate(trips, language = settings.language)
+    }
 
     Column(
         modifier = modifier
@@ -57,7 +63,7 @@ fun HistoryScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Text(
-            text = "Riwayat Perjalanan",
+            text = strings.historyTitle,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary
         )
@@ -79,7 +85,7 @@ fun HistoryScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Odometer GPS Tersimpan",
+                        text = strings.storedGpsOdometer,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary
                     )
@@ -91,7 +97,7 @@ fun HistoryScreen(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Total Trip",
+                        text = strings.totalTripsLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary
                     )
@@ -134,6 +140,7 @@ fun HistoryScreen(
 @Composable
 private fun DateGroupHeader(group: TripDateGroup) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -147,7 +154,7 @@ private fun DateGroupHeader(group: TripDateGroup) {
             color = palette.textPrimary
         )
         Text(
-            text = "${group.trips.size} trip · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
+            text = "${group.trips.size} ${strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = palette.textSecondary
         )
@@ -160,6 +167,7 @@ private fun TripRowItem(
     onClick: () -> Unit
 ) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -199,7 +207,7 @@ private fun TripRowItem(
                 color = palette.textSecondary
             )
             Text(
-                text = "Durasi ${Formatters.formatDuration(trip.durationMillis)} · Top ${Formatters.formatSpeedInt(trip.topSpeedKmh)} km/j",
+                text = "${strings.durationShortLabel} ${Formatters.formatDuration(trip.durationMillis)} · ${strings.topShortLabel} ${Formatters.formatSpeedInt(trip.topSpeedKmh)} ${strings.speedUnit}",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
@@ -210,6 +218,7 @@ private fun TripRowItem(
 @Composable
 private fun EmptyHistoryState(onGoToCockpit: () -> Unit) {
     val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
@@ -220,12 +229,12 @@ private fun EmptyHistoryState(onGoToCockpit: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Belum ada rute tersimpan",
+                text = strings.emptyHistoryTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.textPrimary
             )
             Text(
-                text = "Tekan Mulai Rekam Rute di tab Kokpit saat berkendara. Setelah selesai, rute peta, alamat asal dan tujuan, serta kartu touring akan muncul di sini.",
+                text = strings.emptyHistoryBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary
             )
@@ -240,7 +249,7 @@ private fun EmptyHistoryState(onGoToCockpit: () -> Unit) {
                 modifier = Modifier.height(48.dp)
             ) {
                 Text(
-                    text = "Buka Kokpit",
+                    text = strings.openCockpitCta,
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.onAccent
                 )

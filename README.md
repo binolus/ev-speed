@@ -5,13 +5,13 @@
 <h1 align="center">EV Speed</h1>
 
 <p align="center">
-  <strong>Aplikasi speedometer GPS, perekam rute, dan perawatan motor listrik Android yang ringan, privat, dan offline-first.</strong><br/>
-  Tanpa akun, tanpa server, tanpa iklan. Seluruh rute dan catatan servis tersimpan langsung di perangkat Anda.
+  <strong>A lightweight, private, offline-first Android GPS speedometer, route recorder, and maintenance logbook built for electric motorcycles.</strong><br/>
+  No account, no server, no ads. All ride routes and EV service logs stay on your device.
 </p>
 
 <p align="center">
   <a href="https://github.com/binolus/ev-speed/releases/latest">
-    <img src="https://img.shields.io/github/v/release/binolus/ev-speed?label=Unduh%20APK&color=3E6AE1&style=for-the-badge" alt="Unduh APK Terbaru" />
+    <img src="https://img.shields.io/github/v/release/binolus/ev-speed?label=Download%20APK&color=3E6AE1&style=for-the-badge" alt="Download Latest APK" />
   </a>
   <a href="https://github.com/binolus/ev-speed/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/binolus/ev-speed/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI Status" />
@@ -24,50 +24,49 @@
 
 ---
 
-## Fitur Utama
+## Key Features
 
-- **Speedometer GPS Real-Time (Kokpit)**: baca kecepatan asli berbasis GPS dengan filter anti-drift saat berhenti, *EMA smoothing*, angka tabular stabil untuk holder stang, layar tetap menyala (*keep screen on*), serta indikator akurasi GPS.
-- **Tampilan Gaya Tesla (Siang & Malam)**: mode bawaan **Carbon Dark** (`#171A20`) untuk berkendara malam dan toggle cepat ke **Tesla White** (`#FFFFFF`) untuk visibilitas siang hari, dengan aksen tunggal Electric Blue (`#3E6AE1`).
-- **Perekaman Rute Background (Start -> Stop)**: berjalan melalui Android `ForegroundService` (`location`) sehingga koordinat tetap terekam walau layar mati atau HP disimpan di kantong.
-- **Peta Rute & Reverse Geocoding**: tampilkan garis rute di atas OpenStreetMap (OSMDroid) tanpa perlu API key, lengkap dengan geser 1 jari yang mulus, tombol Fokus rute, serta konversi otomatis titik awal dan tujuan menjadi nama wilayah.
-- **Riwayat Per Tanggal & Kartu Touring PNG**: daftar perjalanan dikelompokkan per tanggal (**Hari Ini**, **Kemarin**, dan **Hari, Tanggal**) beserta ekspor kartu ringkasan `1080x1350` PNG ke Android Share Sheet.
-- **Perawatan Khusus Motor Listrik (Tab Servis)**: pantau komponen EV yang terhubung langsung ke akumulasi odometer GPS + odometer awal motor, catat riwayat servis dan biaya, serta terima notifikasi pengingat lokal saat komponen mendekati jatuh tempo.
-- **Backup & Restore `.json` (Android SAF)**: ekspor seluruh riwayat perjalanan, odometer awal, pengaturan, dan catatan servis ke satu file `.json` (bisa disimpan ke memori HP atau Google Drive) lalu pulihkan kapan saja.
-- **Cek Pembaruan Otomatis (GitHub Releases)**: cek rilis APK terbaru langsung dari menu **Atur -> Cek Update Terbaru**, unduh dari aplikasi, dan pasang langsung tanpa kehilangan data (ditandatangani dengan keystore rilis yang konsisten).
+- **Real-Time GPS Speedometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`) for handlebar mounts, keep-screen-on support, and live GPS accuracy status.
+- **Tesla-Inspired Dual Theme**: defaults to **Carbon Dark** (`#171A20`) for night riding with an instant switch to **Tesla White** (`#FFFFFF`) for bright daylight, paired with a single Electric Blue (`#3E6AE1`) accent.
+- **Background Route Recording (Start -> Stop)**: powered by an Android `ForegroundService` (`location`) so GPS coordinates keep recording when the screen is off or the phone is in your pocket.
+- **Route Map & Reverse Geocoding**: displays recorded routes on OpenStreetMap (`osmdroid`) with zero API keys required, smooth 1-finger panning, a route Focus button, and automatic start/end place-name lookup.
+- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) with daily totals, and exports `1080x1350` PNG summary cards via the Android Share Sheet.
+- **EV-Specific Maintenance Tracker (Service Tab)**: tracks electric motorcycle wear items linked directly to true GPS odometer + initial bike odometer, supports editing every component's km/day intervals, logs service costs, and sends local reminder notifications.
+- **Bilingual UI (Indonesian & English)**: switch languages anytime inside **Settings**.
+- **Local `.json` Backup & Restore (Android SAF)**: export all GPS routes, odometer settings, and service history into a single `.json` file (phone storage or Google Drive) and restore anytime.
+- **In-App GitHub Auto-Update**: checks `binolus/ev-speed` Releases, downloads the signed APK in-app, and launches the Android Package Installer for seamless upgrades without uninstalling.
 
 ---
 
-## Komponen Perawatan EV Bawaan
+## Default EV Service Components
 
-Motor listrik tidak memerlukan ganti oli mesin, busi, atau filter udara. EV Speed memantau komponen berikut secara otomatis berdasarkan kilometer GPS:
+Electric motorcycles do not use engine oil, spark plugs, or air filters. EV Speed tracks EV-relevant components automatically against true GPS kilometers (all editable on tap):
 
-| Komponen | Interval Jarak | Interval Waktu | Catatan |
+| Component | Distance Interval | Time Interval | Notes |
 | :--- | :--- | :--- | :--- |
-| **Kampas Rem Depan** | 6.000 km | 180 hari | Cek ketebalan kampas dan cakram |
-| **Kampas Rem Belakang** | 6.000 km | 180 hari | Cek ketebalan kampas atau tromol |
-| **Minyak Rem** | 12.000 km | 365 hari | Kuras DOT 3 / DOT 4 berkala |
-| **Ban & Tekanan Angin** | 1.000 km | 30 hari | Cek tekanan PSI dan keausan tapak |
-| **Bearing Roda & Komstir** | 10.000 km | 365 hari | Periksa getaran atau bunyi di roda |
-| **Sokbreker & Kaki-kaki** | 12.000 km | 365 hari | Cek kebocoran seal dan redaman |
-| **V-Belt / Rantai (Mid-Drive)** | 8.000 km | 240 hari | Dapat dihapus jika memakai hub motor |
-| **Cek Kelistrikan & Controller** | 10.000 km | 180 hari | Cek konektor baterai, MCB, dan firmware |
-
-Anda juga dapat menambah komponen kustom atau mengubah odometer awal motor kapan saja dari menu **Servis** maupun **Atur**.
+| **Front Brake Pads** | 6,000 km | 180 days | Inspect pad thickness and rotor |
+| **Rear Brake Pads** | 6,000 km | 180 days | Inspect pad or drum shoe wear |
+| **Brake Fluid** | 12,000 km | 365 days | Flush DOT 3 / DOT 4 periodically |
+| **Tires & Pressure** | 1,000 km | 30 days | Check PSI and tread wear |
+| **Wheel & Steering Bearings** | 10,000 km | 365 days | Check wheel play or noise |
+| **Suspension & Chassis** | 12,000 km | 365 days | Inspect fork seals and damping |
+| **V-Belt / Chain (Mid-Drive)** | 8,000 km | 240 days | Remove if using a hub motor |
+| **Electrical & Controller Check** | 10,000 km | 180 days | Inspect battery connectors, MCB, and firmware |
 
 ---
 
-## Cara Pasang (Android)
+## Installation (Android)
 
-1. Buka halaman [**Releases Terbaru**](https://github.com/binolus/ev-speed/releases/latest) dan unduh file `EVSpeed-v*.apk`.
-2. Buka file APK di perangkat Android Anda (izinkan *Pasang aplikasi tidak dikenal* jika diminta).
-3. Saat pertama kali dibuka, berikan izin **Lokasi Presisi** (disarankan memilih *Izinkan sepanjang waktu* agar rekaman rute tetap stabil saat layar mati).
-4. Untuk pembaruan berikutnya, buka tab **Atur -> Update via GitHub Releases -> Cek Update Terbaru**; data trip dan riwayat servis tetap aman saat diperbarui.
+1. Open [**Latest Releases**](https://github.com/binolus/ev-speed/releases/latest) and download `EVSpeed-v*.apk`.
+2. Open the APK on your Android device (allow *Install unknown apps* if prompted).
+3. Grant **Precise Location** permission when prompted (choose *Allow all the time* for reliable background recording with the screen locked).
+4. For future updates, open **Settings -> Update via GitHub Releases -> Check for Updates**; your trips and maintenance logs remain intact.
 
 ---
 
-## Build dari Source
+## Build from Source
 
-Prasyarat: **JDK 21** dan **Android SDK** (compileSdk 35, minSdk 26 / Android 8.0+).
+Requirements: **JDK 21** and **Android SDK** (`compileSdk 35`, `minSdk 26` / Android 8.0+).
 
 ```bash
 git clone https://github.com/binolus/ev-speed.git
@@ -76,21 +75,21 @@ cd ev-speed
 ./gradlew assembleDebug
 ```
 
-Output APK debug akan tersimpan di `app/build/outputs/apk/debug/app-debug.apk`.
+Debug APK output path: `app/build/outputs/apk/debug/app-debug.apk`.
 
-> Untuk menandatangani rilis produksi dengan keystore sendiri, buat `keystore.properties` di root proyek berisi `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword` (file ini sudah dikecualikan di `.gitignore`), lalu jalankan `./gradlew assembleRelease`.
+> To sign production releases with your own keystore, create `keystore.properties` in the project root with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` (excluded via `.gitignore`), then run `./gradlew assembleRelease`.
 
 ---
 
-## Catatan Pengembangan
+## Development Notes
 
-Aplikasi ini dibangun menggunakan **Kotlin + Jetpack Compose** dengan Room Database, Google Play Services Location (`FusedLocationProviderClient`), dan OpenStreetMap (`osmdroid`), serta diuji di perangkat Android pribadi sebelum dirilis.
+Built natively with **Kotlin + Jetpack Compose**, Room Database, Google Play Services Location (`FusedLocationProviderClient`), and OpenStreetMap (`osmdroid`), and field-tested on a personal Android device before release.
 
-## Desain & Roadmap
+## Design & Roadmap
 
-- Panduan visual (sistem desain Tesla Dual-Mode): [DESIGN.md](DESIGN.md)
-- Rencana pengembangan fitur (`v0.3` log charging & kalibrasi speedo, `v0.4` multi-motor & ekspor GPX): [ROADMAP.md](ROADMAP.md)
+- Visual design specification (Tesla Dual-Mode): [DESIGN.md](DESIGN.md)
+- Feature roadmap (`v0.3` battery pack, range estimator & inclinometer, `v0.4` multi-motor garage & GPX export): [ROADMAP.md](ROADMAP.md)
 
-## Lisensi
+## License
 
-Dirilis di bawah lisensi **GNU General Public License v3.0 (GPLv3)**, lihat file [LICENSE](LICENSE).
+Released under the **GNU General Public License v3.0 (GPLv3)**, see [LICENSE](LICENSE).

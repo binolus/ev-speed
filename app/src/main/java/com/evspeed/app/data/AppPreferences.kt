@@ -7,11 +7,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+enum class AppLanguage(val code: String) {
+    ID("id"),
+    EN("en");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage {
+            return entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: ID
+        }
+    }
+}
+
 data class AppSettings(
     val isDarkTheme: Boolean = true,
     val baseOdometerKm: Double = 0.0,
     val githubRepo: String = DEFAULT_GITHUB_REPO,
-    val evItemsSeeded: Boolean = false
+    val evItemsSeeded: Boolean = false,
+    val language: AppLanguage = AppLanguage.ID
 ) {
     companion object {
         const val DEFAULT_GITHUB_REPO = "binolus/ev-speed"
@@ -24,6 +36,7 @@ object AppPreferences {
     private const val KEY_BASE_ODOMETER = "base_odometer_km"
     private const val KEY_GITHUB_REPO = "github_repo"
     private const val KEY_EV_ITEMS_SEEDED = "ev_items_seeded"
+    private const val KEY_LANGUAGE = "app_language"
 
     private var prefs: SharedPreferences? = null
 
@@ -41,7 +54,8 @@ object AppPreferences {
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?: AppSettings.DEFAULT_GITHUB_REPO,
-            evItemsSeeded = sp.getBoolean(KEY_EV_ITEMS_SEEDED, false)
+            evItemsSeeded = sp.getBoolean(KEY_EV_ITEMS_SEEDED, false),
+            language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.ID.code))
         )
     }
 
@@ -60,6 +74,11 @@ object AppPreferences {
         val clean = normalizeGithubRepo(repo)
         prefs?.edit()?.putString(KEY_GITHUB_REPO, clean)?.apply()
         _settings.update { it.copy(githubRepo = clean) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        prefs?.edit()?.putString(KEY_LANGUAGE, language.code)?.apply()
+        _settings.update { it.copy(language = language) }
     }
 
     fun markEvItemsSeeded() {
