@@ -10,7 +10,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:image" content="screenshots/01_cockpit.png" />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <a class="skip-link" href="#main-content" data-i18n="skip">Langsung ke isi utama</a>
@@ -160,67 +160,9 @@
           </ul>
         </div>
 
-        <div class="preview-panel" aria-label="Simulasi tampilan kokpit EV Speed">
-          <div class="preview-toolbar">
-            <div class="segmented" role="group" aria-label="Pilih posisi HP">
-              <button id="hud-portrait-btn" type="button" aria-pressed="true" data-i18n="btn_portrait">HP Tegak</button>
-              <button id="hud-landscape-btn" type="button" aria-pressed="false" data-i18n="btn_landscape">HP Miring</button>
-            </div>
-            <div class="segmented" role="group" aria-label="Pilih tampilan navigasi">
-              <button id="hud-gmaps-on-btn" type="button" aria-pressed="true" data-i18n="btn_nav_on">Dengan Maps</button>
-              <button id="hud-gmaps-off-btn" type="button" aria-pressed="false" data-i18n="btn_nav_off">Speedo Saja</button>
-            </div>
-          </div>
-
-          <div id="hud-frame" class="hud-frame">
-            <div class="hud-header">
-              <div class="hud-brand">
-                <span class="hud-brand-title">EV SPEED</span>
-                <span class="hud-brand-bike">Alva Cervo</span>
-              </div>
-              <span class="hud-chip tnum" data-i18n="hud_chip">MEREKAM | GPS 4m</span>
-            </div>
-
-            <div id="hud-body" class="hud-body has-nav">
-              <div id="hud-nav-block" class="hud-nav">
-                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <path d="M9 20V9a2 2 0 0 1 2-2h7"></path>
-                  <polyline points="15 3 19 7 15 11"></polyline>
-                </svg>
-                <div class="hud-nav-dist tnum">300 m</div>
-                <div class="hud-nav-street" data-i18n="hud_street">Belok kanan ke Jl. Dago</div>
-                <div class="hud-nav-meta tnum" data-i18n="hud_eta">4,8 km | Tiba 15:18</div>
-              </div>
-
-              <div class="hud-speed-wrap">
-                <div class="hud-speed-val tnum">64</div>
-                <div class="hud-speed-unit" data-i18n="hud_unit">km/j</div>
-              </div>
-            </div>
-
-            <div class="hud-footer">
-              <div class="hud-trip-row">
-                <span class="tnum">TRIP <strong class="hud-trip-val">12.4</strong> km</span>
-                <span class="hud-range tnum" data-i18n="hud_range">Sisa Jarak ~108 km</span>
-              </div>
-              <div class="battery-bar">
-                <div class="battery-segments" aria-label="Baterai 74 persen">
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg filled"></span>
-                  <span class="battery-seg"></span>
-                  <span class="battery-seg"></span>
-                  <span class="battery-seg"></span>
-                </div>
-                <span class="battery-pct tnum">74%</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <figure class="hero-phone">
+          <img src="screenshots/01_cockpit.png?v=6" alt="EV Speed Cockpit" width="540" height="1188" class="shot-img" />
+        </figure>
       </div>
     </section>
 
@@ -233,22 +175,27 @@
 
         <div class="screenshots-grid">
           <figure class="shot-card">
-            <img src="screenshots/01_cockpit.png?v=5" alt="EV Speed Cockpit" width="540" height="1188" loading="lazy" class="shot-img" />
+            <img src="screenshots/01_cockpit.png?v=6" alt="EV Speed Cockpit" width="540" height="1188" loading="lazy" class="shot-img" />
             <figcaption class="shot-cap" data-i18n="shot1_cap">Kokpit: Speedo Besar &amp; Baterai</figcaption>
           </figure>
           <figure class="shot-card">
-            <img src="screenshots/02_history.png?v=5" alt="EV Speed History" width="540" height="1188" loading="lazy" class="shot-img" />
+            <img src="screenshots/02_history.png?v=6" alt="EV Speed History" width="540" height="1188" loading="lazy" class="shot-img" />
             <figcaption class="shot-cap" data-i18n="shot2_cap">Riwayat Rute &amp; Analitik EV</figcaption>
           </figure>
           <figure class="shot-card">
-            <img src="screenshots/03_service.png?v=5" alt="EV Speed Maintenance" width="540" height="1188" loading="lazy" class="shot-img" />
+            <img src="screenshots/03_service.png?v=6" alt="EV Speed Maintenance" width="540" height="1188" loading="lazy" class="shot-img" />
             <figcaption class="shot-cap" data-i18n="shot3_cap">Jadwal Servis &amp; Catatan Cas</figcaption>
           </figure>
           <figure class="shot-card">
-            <img src="screenshots/04_profile.png?v=5" alt="EV Speed Profile" width="540" height="1188" loading="lazy" class="shot-img" />
+            <img src="screenshots/04_profile.png?v=6" alt="EV Speed Profile" width="540" height="1188" loading="lazy" class="shot-img" />
             <figcaption class="shot-cap" data-i18n="shot4_cap">Profil Pengendara &amp; Garasi</figcaption>
           </figure>
         </div>
+
+        <figure class="shot-card shot-landscape">
+          <img src="screenshots/05_landscape.png?v=6" alt="EV Speed Landscape Handlebar HUD" width="960" height="436" loading="lazy" class="shot-img" />
+          <figcaption class="shot-cap" data-i18n="shot5_cap">Mode Landscape di Stang: Speedo Kiri &amp; Navigasi Google Maps Kanan</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -435,6 +382,6 @@
     </div>
   </footer>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

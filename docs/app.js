@@ -37,6 +37,7 @@
       shot2_cap: "Riwayat Rute & Analitik EV",
       shot3_cap: "Jadwal Servis & Catatan Cas",
       shot4_cap: "Profil Pengendara & Garasi",
+      shot5_cap: "Mode Landscape di Stang: Speedo Kiri & Navigasi Google Maps Kanan",
       feat_title: "Dibuat khusus agar nyaman dibaca saat di jalan",
       feat_sub: "Tampilan dibuat simpel dan kontras tinggi tanpa gangguan animasi aneh, jadi Anda bisa cek kecepatan dan arah jalan dalam sekejap.",
       f1_title: "Kokpit Tegak & Miring di Stang",
@@ -136,6 +137,7 @@
       shot2_cap: "Ride History & EV Analytics",
       shot3_cap: "EV Service & Charging Logs",
       shot4_cap: "Rider Profile & Bike Garage",
+      shot5_cap: "Landscape Handlebar HUD: Speedometer Left & Google Maps Right",
       feat_title: "Designed to be readable at a glance on the road",
       feat_sub: "High-contrast surfaces without distracting clutter so you can check speed, turns, and bike status in a split second.",
       f1_title: "Portrait & Landscape Handlebar HUD",
@@ -210,14 +212,6 @@
   const langEnBtn = document.getElementById("lang-en-btn");
   const menuToggle = document.getElementById("menu-toggle");
   const mobileNav = document.getElementById("mobile-nav");
-
-  const portraitBtn = document.getElementById("hud-portrait-btn");
-  const landscapeBtn = document.getElementById("hud-landscape-btn");
-  const gmapsOnBtn = document.getElementById("hud-gmaps-on-btn");
-  const gmapsOffBtn = document.getElementById("hud-gmaps-off-btn");
-  const hudFrame = document.getElementById("hud-frame");
-  const hudBody = document.getElementById("hud-body");
-  const hudNavBlock = document.getElementById("hud-nav-block");
 
   let currentLang = "id";
   let latestReleaseInfo = null;
@@ -323,41 +317,6 @@
         mobileNav.hidden = true;
       });
     });
-  }
-
-  let isLandscape = false;
-  let showGmaps = true;
-
-  function renderHudPreview() {
-    if (!hudFrame || !hudBody || !hudNavBlock) return;
-    hudFrame.classList.toggle("is-landscape", isLandscape);
-    hudBody.classList.toggle("has-nav", showGmaps);
-    hudNavBlock.hidden = !showGmaps;
-
-    portraitBtn.setAttribute("aria-pressed", String(!isLandscape));
-    landscapeBtn.setAttribute("aria-pressed", String(isLandscape));
-    gmapsOnBtn.setAttribute("aria-pressed", String(showGmaps));
-    gmapsOffBtn.setAttribute("aria-pressed", String(!showGmaps));
-  }
-
-  if (portraitBtn && landscapeBtn && gmapsOnBtn && gmapsOffBtn) {
-    portraitBtn.addEventListener("click", function () {
-      isLandscape = false;
-      renderHudPreview();
-    });
-    landscapeBtn.addEventListener("click", function () {
-      isLandscape = true;
-      renderHudPreview();
-    });
-    gmapsOnBtn.addEventListener("click", function () {
-      showGmaps = true;
-      renderHudPreview();
-    });
-    gmapsOffBtn.addEventListener("click", function () {
-      showGmaps = false;
-      renderHudPreview();
-    });
-    renderHudPreview();
   }
 
   fetch(GITHUB_API, {
