@@ -64,7 +64,8 @@ object ServiceStatusCalculator {
 
     fun defaultEvServiceItems(
         currentOdometerKm: Double,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        bikeId: Long = 1L
     ): List<ServiceItemEntity> {
         return listOf(
             ServiceItemEntity(
@@ -73,7 +74,8 @@ object ServiceStatusCalculator {
                 intervalDays = 180,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Cek ketebalan kampas dan cakram"
+                notes = "Cek ketebalan kampas dan cakram",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Kampas Rem Belakang",
@@ -81,7 +83,8 @@ object ServiceStatusCalculator {
                 intervalDays = 180,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Cek ketebalan kampas / tromol"
+                notes = "Cek ketebalan kampas / tromol",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Minyak Rem",
@@ -89,7 +92,8 @@ object ServiceStatusCalculator {
                 intervalDays = 365,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Kuras DOT 3 / DOT 4 secara berkala"
+                notes = "Kuras DOT 3 / DOT 4 secara berkala",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Ban & Tekanan Angin",
@@ -97,7 +101,8 @@ object ServiceStatusCalculator {
                 intervalDays = 30,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Cek tekanan PSI dan keausan tapak"
+                notes = "Cek tekanan PSI dan keausan tapak",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Bearing Roda & Komstir",
@@ -105,7 +110,8 @@ object ServiceStatusCalculator {
                 intervalDays = 365,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Periksa getaran atau bunyi di roda"
+                notes = "Periksa getaran atau bunyi di roda",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Sokbreker & Kaki-kaki",
@@ -113,7 +119,8 @@ object ServiceStatusCalculator {
                 intervalDays = 365,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Cek kebocoran seal dan redaman"
+                notes = "Cek kebocoran seal dan redaman",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "V-Belt / Rantai (Mid-Drive)",
@@ -121,7 +128,8 @@ object ServiceStatusCalculator {
                 intervalDays = 240,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Lewati atau hapus jika pakai hub motor"
+                notes = "Lewati atau hapus jika pakai hub motor",
+                bikeId = bikeId
             ),
             ServiceItemEntity(
                 name = "Cek Kelistrikan & Controller",
@@ -129,7 +137,8 @@ object ServiceStatusCalculator {
                 intervalDays = 180,
                 lastServiceOdometerKm = currentOdometerKm,
                 lastServiceDateMillis = nowMillis,
-                notes = "Cek konektor baterai, MCB, dan firmware"
+                notes = "Cek konektor baterai, MCB, dan firmware",
+                bikeId = bikeId
             )
         )
     }

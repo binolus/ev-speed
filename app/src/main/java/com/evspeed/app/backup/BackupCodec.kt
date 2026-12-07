@@ -1,7 +1,7 @@
 package com.evspeed.app.backup
 
+import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.data.ChargingLogEntity
-import com.evspeed.app.data.RideMode
 import com.evspeed.app.data.ServiceItemEntity
 import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.data.TripEntity
@@ -18,18 +18,22 @@ data class BackupPayload(
     val languageCode: String = "id",
     val batteryVoltage: Double = 72.0,
     val batteryAh: Double = 48.0,
-    val rideModeCode: String = RideMode.NORMAL.code,
+    val avgWhPerKm: Double = 24.0,
     val lastSocPct: Int = 100,
     val electricityTariffIdr: Int = 1699,
     val speedoRefPanelKmh: Float = 0f,
     val speedoRefGpsKmh: Float = 0f,
+    val activeBikeId: Long = 1L,
+    val autoPauseEnabled: Boolean = true,
+    val autoPauseThresholdSec: Int = 10,
+    val bikes: List<BikeEntity> = emptyList(),
     val trips: List<TripEntity>,
     val serviceItems: List<ServiceItemEntity>,
     val serviceLogs: List<ServiceLogEntity>,
     val chargingLogs: List<ChargingLogEntity> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
     }
 }
 
@@ -47,16 +51,39 @@ object BackupCodec {
                 put("language", payload.languageCode)
                 put("batteryVoltage", payload.batteryVoltage)
                 put("batteryAh", payload.batteryAh)
-                put("rideMode", payload.rideModeCode)
+                put("avgWhPerKm", payload.avgWhPerKm)
                 put("lastSocPct", payload.lastSocPct)
                 put("electricityTariffIdr", payload.electricityTariffIdr)
                 put("speedoRefPanelKmh", payload.speedoRefPanelKmh.toDouble())
                 put("speedoRefGpsKmh", payload.speedoRefGpsKmh.toDouble())
+                put("activeBikeId", payload.activeBikeId)
+                put("autoPauseEnabled", payload.autoPauseEnabled)
+                put("autoPauseThresholdSec", payload.autoPauseThresholdSec)
+            })
+            put("bikes", JSONArray().apply {
+                payload.bikes.forEach { b ->
+                    put(JSONObject().apply {
+                        put("id", b.id)
+                        put("name", b.name)
+                        put("plateNumber", b.plateNumber)
+                        put("baseOdometerKm", b.baseOdometerKm)
+                        put("batteryVoltage", b.batteryVoltage)
+                        put("batteryAh", b.batteryAh)
+                        put("avgWhPerKm", b.avgWhPerKm)
+                        put("lastSocPct", b.lastSocPct)
+                        put("speedoRefPanelKmh", b.speedoRefPanelKmh.toDouble())
+                        put("speedoRefGpsKmh", b.speedoRefGpsKmh.toDouble())
+                        if (b.stnkExpiryMillis != null) put("stnkExpiryMillis", b.stnkExpiryMillis) else put("stnkExpiryMillis", JSONObject.NULL)
+                        if (b.plateExpiryMillis != null) put("plateExpiryMillis", b.plateExpiryMillis) else put("plateExpiryMillis", JSONObject.NULL)
+                        if (b.simExpiryMillis != null) put("simExpiryMillis", b.simExpiryMillis) else put("simExpiryMillis", JSONObject.NULL)
+                    })
+                }
             })
             put("trips", JSONArray().apply {
                 payload.trips.forEach { t ->
                     put(JSONObject().apply {
                         put("id", t.id)
+                        put("bikeId", t.bikeId)
                         put("startedAtMillis", t.startedAtMillis)
                         put("endedAtMillis", t.endedAtMillis)
                         put("distanceMeters", t.distanceMeters)
@@ -79,6 +106,7 @@ object BackupCodec {
                 payload.serviceItems.forEach { item ->
                     put(JSONObject().apply {
                         put("id", item.id)
+                        put("bikeId", item.bikeId)
                         put("name", item.name)
                         if (item.intervalKm != null) put("intervalKm", item.intervalKm) else put("intervalKm", JSONObject.NULL)
                         if (item.intervalDays != null) put("intervalDays", item.intervalDays) else put("intervalDays", JSONObject.NULL)
@@ -92,6 +120,7 @@ object BackupCodec {
                 payload.serviceLogs.forEach { log ->
                     put(JSONObject().apply {
                         put("id", log.id)
+                        put("bikeId", log.bikeId)
                         put("serviceItemId", log.serviceItemId)
                         put("itemName", log.itemName)
                         put("serviceDateMillis", log.serviceDateMillis)
@@ -105,6 +134,7 @@ object BackupCodec {
                 payload.chargingLogs.forEach { c ->
                     put(JSONObject().apply {
                         put("id", c.id)
+                        put("bikeId", c.bikeId)
                         put("chargedAtMillis", c.chargedAtMillis)
                         put("startSocPct", c.startSocPct)
                         put("endSocPct", c.endSocPct)
@@ -138,7 +168,7 @@ object BackupCodec {
         }
 
         val exportedAtMillis = root.optLong("exportedAtMillis", System.currentTimeMillis())
-        val appVersion = root.optString("appVersion", "0.3.0")
+        val appVersion = root.optString("appVersion", "0.4.0")
 
         val settingsObj = root.optJSONObject("settings") ?: JSONObject()
         val baseOdometerKm = settingsObj.optDouble("baseOdometerKm", 0.0).let {
@@ -154,11 +184,39 @@ object BackupCodec {
         val batteryAh = settingsObj.optDouble("batteryAh", 48.0).let {
             if (it.isFinite() && it > 0.0) it else 48.0
         }
-        val rideModeCode = settingsObj.optString("rideMode", RideMode.NORMAL.code)
+        val avgWhPerKm = settingsObj.optDouble("avgWhPerKm", 24.0).let {
+            if (it.isFinite() && it > 0.0) it else 24.0
+        }
         val lastSocPct = settingsObj.optInt("lastSocPct", 100).coerceIn(0, 100)
         val electricityTariffIdr = settingsObj.optInt("electricityTariffIdr", 1699).coerceAtLeast(0)
         val speedoRefPanelKmh = settingsObj.optDouble("speedoRefPanelKmh", 0.0).toFloat().coerceAtLeast(0f)
         val speedoRefGpsKmh = settingsObj.optDouble("speedoRefGpsKmh", 0.0).toFloat().coerceAtLeast(0f)
+        val activeBikeId = settingsObj.optLong("activeBikeId", 1L).coerceAtLeast(1L)
+        val autoPauseEnabled = settingsObj.optBoolean("autoPauseEnabled", true)
+        val autoPauseThresholdSec = settingsObj.optInt("autoPauseThresholdSec", 10).coerceIn(3, 120)
+
+        val bikesArr = root.optJSONArray("bikes") ?: JSONArray()
+        val bikes = ArrayList<BikeEntity>(bikesArr.length())
+        for (i in 0 until bikesArr.length()) {
+            val o = bikesArr.getJSONObject(i)
+            bikes.add(
+                BikeEntity(
+                    id = o.optLong("id", 0L),
+                    name = o.optString("name", "Motor EV Utama"),
+                    plateNumber = o.optString("plateNumber", ""),
+                    baseOdometerKm = o.optDouble("baseOdometerKm", 0.0),
+                    batteryVoltage = o.optDouble("batteryVoltage", 72.0),
+                    batteryAh = o.optDouble("batteryAh", 48.0),
+                    avgWhPerKm = o.optDouble("avgWhPerKm", 24.0),
+                    lastSocPct = o.optInt("lastSocPct", 100).coerceIn(0, 100),
+                    speedoRefPanelKmh = o.optDouble("speedoRefPanelKmh", 0.0).toFloat(),
+                    speedoRefGpsKmh = o.optDouble("speedoRefGpsKmh", 0.0).toFloat(),
+                    stnkExpiryMillis = if (o.has("stnkExpiryMillis") && !o.isNull("stnkExpiryMillis")) o.optLong("stnkExpiryMillis") else null,
+                    plateExpiryMillis = if (o.has("plateExpiryMillis") && !o.isNull("plateExpiryMillis")) o.optLong("plateExpiryMillis") else null,
+                    simExpiryMillis = if (o.has("simExpiryMillis") && !o.isNull("simExpiryMillis")) o.optLong("simExpiryMillis") else null
+                )
+            )
+        }
 
         val tripsArr = root.optJSONArray("trips") ?: JSONArray()
         val trips = ArrayList<TripEntity>(tripsArr.length())
@@ -183,7 +241,8 @@ object BackupCodec {
                     endAddress = o.optString("endAddress", ""),
                     routeJson = o.optString("routeJson", "[]"),
                     startSocPct = startSoc,
-                    endSocPct = endSoc
+                    endSocPct = endSoc,
+                    bikeId = o.optLong("bikeId", 1L)
                 )
             )
         }
@@ -202,7 +261,8 @@ object BackupCodec {
                     intervalDays = intervalDays,
                     lastServiceOdometerKm = o.optDouble("lastServiceOdometerKm", 0.0),
                     lastServiceDateMillis = o.optLong("lastServiceDateMillis", 0L),
-                    notes = o.optString("notes", "")
+                    notes = o.optString("notes", ""),
+                    bikeId = o.optLong("bikeId", 1L)
                 )
             )
         }
@@ -219,7 +279,8 @@ object BackupCodec {
                     serviceDateMillis = o.optLong("serviceDateMillis", 0L),
                     odometerKm = o.optDouble("odometerKm", 0.0),
                     costIdr = o.optLong("costIdr", 0L),
-                    notes = o.optString("notes", "")
+                    notes = o.optString("notes", ""),
+                    bikeId = o.optLong("bikeId", 1L)
                 )
             )
         }
@@ -239,7 +300,8 @@ object BackupCodec {
                     costIdr = o.optLong("costIdr", 0L),
                     durationMinutes = o.optInt("durationMinutes", 0),
                     odometerKm = o.optDouble("odometerKm", 0.0),
-                    notes = o.optString("notes", "")
+                    notes = o.optString("notes", ""),
+                    bikeId = o.optLong("bikeId", 1L)
                 )
             )
         }
@@ -254,11 +316,15 @@ object BackupCodec {
             languageCode = languageCode,
             batteryVoltage = batteryVoltage,
             batteryAh = batteryAh,
-            rideModeCode = rideModeCode,
+            avgWhPerKm = avgWhPerKm,
             lastSocPct = lastSocPct,
             electricityTariffIdr = electricityTariffIdr,
             speedoRefPanelKmh = speedoRefPanelKmh,
             speedoRefGpsKmh = speedoRefGpsKmh,
+            activeBikeId = activeBikeId,
+            autoPauseEnabled = autoPauseEnabled,
+            autoPauseThresholdSec = autoPauseThresholdSec,
+            bikes = bikes,
             trips = trips,
             serviceItems = serviceItems,
             serviceLogs = serviceLogs,

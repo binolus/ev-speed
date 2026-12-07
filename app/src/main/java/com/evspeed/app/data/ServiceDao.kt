@@ -13,8 +13,14 @@ interface ServiceDao {
     @Query("SELECT * FROM service_items ORDER BY id ASC")
     fun observeAllItems(): Flow<List<ServiceItemEntity>>
 
+    @Query("SELECT * FROM service_items WHERE bikeId = :bikeId ORDER BY id ASC")
+    fun observeItemsByBike(bikeId: Long): Flow<List<ServiceItemEntity>>
+
     @Query("SELECT * FROM service_items ORDER BY id ASC")
     suspend fun getAllItemsOnce(): List<ServiceItemEntity>
+
+    @Query("SELECT * FROM service_items WHERE bikeId = :bikeId ORDER BY id ASC")
+    suspend fun getItemsByBikeOnce(bikeId: Long): List<ServiceItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItem(item: ServiceItemEntity): Long
@@ -28,11 +34,17 @@ interface ServiceDao {
     @Query("DELETE FROM service_items WHERE id = :itemId")
     suspend fun deleteItemById(itemId: Long)
 
+    @Query("DELETE FROM service_items WHERE bikeId = :bikeId")
+    suspend fun deleteItemsByBike(bikeId: Long)
+
     @Query("DELETE FROM service_items")
     suspend fun clearAllItems()
 
     @Query("SELECT * FROM service_logs ORDER BY serviceDateMillis DESC")
     fun observeAllLogs(): Flow<List<ServiceLogEntity>>
+
+    @Query("SELECT * FROM service_logs WHERE bikeId = :bikeId ORDER BY serviceDateMillis DESC")
+    fun observeLogsByBike(bikeId: Long): Flow<List<ServiceLogEntity>>
 
     @Query("SELECT * FROM service_logs ORDER BY serviceDateMillis DESC")
     suspend fun getAllLogsOnce(): List<ServiceLogEntity>
@@ -45,6 +57,9 @@ interface ServiceDao {
 
     @Query("DELETE FROM service_logs WHERE id = :logId")
     suspend fun deleteLogById(logId: Long)
+
+    @Query("DELETE FROM service_logs WHERE bikeId = :bikeId")
+    suspend fun deleteLogsByBike(bikeId: Long)
 
     @Query("DELETE FROM service_logs")
     suspend fun clearAllLogs()

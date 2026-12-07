@@ -45,11 +45,16 @@ class LocationTrackingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var fusedClient: FusedLocationProviderClient
     private val speedFilter = SpeedFilter()
+    private val autoPauseTracker = AutoPauseTracker()
 
     private var isLocationUpdatesActive = false
     private var isRecording = false
     private var recordingStartMillis = 0L
+    private var activeElapsedMillis = 0L
+    private var lastTickMillis = 0L
+    private var lastReportedSpeedKmh = 0f
     private var activeStartSocPct: Int? = null
+    private var activeBikeId: Long = 1L
     private var lastKnownLat: Double? = null
     private var lastKnownLng: Double? = null
     private var tickerJob: Job? = null
@@ -80,13 +85,35 @@ class LocationTrackingService : Service() {
                 recordRoute = isRecording
             )
 
+            lastReportedSpeedKmh = telemetry.speedKmh
+            val settings = AppPreferences.settings.value
+            val isPaused = if (isRecording) {
+                autoPauseTracker.update(
+                    enabled = settings.autoPauseEnabled,
+                    pauseDelaySec = settings.autoPauseThresholdSec,
+                    speedKmh = telemetry.speedKmh,
+                    nowMillis = now
+                )
+            } else {
+                false
+            }
+
+            val computedAvg = if (isRecording && activeElapsedMillis >= 1000L && telemetry.distanceMeters > 0.0) {
+                (telemetry.distanceMeters / 1000.0 / (activeElapsedMillis / 3_600_000.0)).toFloat()
+            } else if (isRecording) {
+                telemetry.avgSpeedKmh
+            } else {
+                0f
+            }
+
             TrackingRepository.updateState { current ->
                 current.copy(
                     isRecording = isRecording,
+                    isAutoPaused = isPaused,
                     currentSpeedKmh = telemetry.speedKmh,
                     distanceMeters = if (isRecording) telemetry.distanceMeters else 0.0,
                     topSpeedKmh = if (isRecording) telemetry.topSpeedKmh else 0f,
-                    avgSpeedKmh = if (isRecording) telemetry.avgSpeedKmh else 0f,
+                    avgSpeedKmh = computedAvg,
                     accuracyMeters = accuracy,
                     altitudeMeters = altitude ?: current.altitudeMeters,
                     gpsSignal = signalState,
@@ -102,7 +129,8 @@ class LocationTrackingService : Service() {
             if (isRecording) {
                 updateNotification(
                     speedKmh = telemetry.speedKmh,
-                    distanceMeters = telemetry.distanceMeters
+                    distanceMeters = telemetry.distanceMeters,
+                    isAutoPaused = isPaused
                 )
             }
         }
@@ -121,7 +149,14 @@ class LocationTrackingService : Service() {
             ACTION_STOP_PASSIVE -> stopPassiveIfIdle()
             ACTION_START_RECORDING -> {
                 val rawSoc = intent.getIntExtra(EXTRA_START_SOC_PCT, -1)
-                startRecording(rawSoc.takeIf { it in 0..100 })
+                val bikeIdExtra = intent.getLongExtra(
+                    EXTRA_BIKE_ID,
+                    AppPreferences.settings.value.activeBikeId
+                )
+                startRecording(
+                    startSocPct = rawSoc.takeIf { it in 0..100 },
+                    bikeId = bikeIdExtra.coerceAtLeast(1L)
+                )
             }
             ACTION_STOP_RECORDING -> stopRecordingAndSave()
         }
@@ -163,7 +198,7 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private fun startRecording(startSocPct: Int? = null) {
+    private fun startRecording(startSocPct: Int? = null, bikeId: Long = 1L) {
         val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
         if (!hasLocationPermission()) {
             TrackingRepository.updateState {
@@ -184,14 +219,25 @@ class LocationTrackingService : Service() {
 
         val now = System.currentTimeMillis()
         recordingStartMillis = now
+        activeElapsedMillis = 0L
+        lastTickMillis = now
         activeStartSocPct = startSocPct
-        if (startSocPct != null) {
-            AppPreferences.setLastSocPct(startSocPct)
-        }
+        activeBikeId = bikeId
+        autoPauseTracker.reset()
         isRecording = true
         speedFilter.reset(startTimeMillis = now)
 
-        val notification = buildNotification(speedKmh = 0f, distanceMeters = 0.0)
+        if (startSocPct != null) {
+            AppPreferences.setLastSocPct(startSocPct)
+            serviceScope.launch(Dispatchers.IO) {
+                val bikeDao = AppDatabase.getInstance(applicationContext).bikeDao()
+                bikeDao.getBikeByIdOnce(bikeId)?.let { bike ->
+                    bikeDao.updateBike(bike.copy(lastSocPct = startSocPct))
+                }
+            }
+        }
+
+        val notification = buildNotification(speedKmh = 0f, distanceMeters = 0.0, isAutoPaused = false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -207,11 +253,13 @@ class LocationTrackingService : Service() {
             it.copy(
                 isRecording = true,
                 isSaving = false,
+                isAutoPaused = false,
                 distanceMeters = 0.0,
                 elapsedMillis = 0L,
                 topSpeedKmh = 0f,
                 avgSpeedKmh = 0f,
                 activeStartSocPct = startSocPct,
+                activeBikeId = bikeId,
                 activePoints = emptyList(),
                 errorMessage = null
             )
@@ -229,12 +277,13 @@ class LocationTrackingService : Service() {
         isRecording = false
         tickerJob?.cancel()
         val endMillis = System.currentTimeMillis()
-        val durationMillis = (endMillis - recordingStartMillis).coerceAtLeast(1000L)
+        val totalWallMillis = (endMillis - recordingStartMillis).coerceAtLeast(1000L)
+        val effectiveDurationMillis = if (activeElapsedMillis >= 1000L) activeElapsedMillis else totalWallMillis
         val points = speedFilter.getRecordedPoints()
         val distanceMeters = speedFilter.getDistanceMeters()
         val topSpeedKmh = speedFilter.getTopSpeedKmh()
         val avgSpeedKmh = if (distanceMeters > 0.0) {
-            (distanceMeters / 1000.0 / (durationMillis / 3_600_000.0)).toFloat()
+            (distanceMeters / 1000.0 / (effectiveDurationMillis / 3_600_000.0)).toFloat()
         } else {
             0f
         }
@@ -242,10 +291,12 @@ class LocationTrackingService : Service() {
         if (points.isEmpty() && lastKnownLat == null) {
             val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
             activeStartSocPct = null
+            autoPauseTracker.reset()
             TrackingRepository.updateState {
                 it.copy(
                     isRecording = false,
                     isSaving = false,
+                    isAutoPaused = false,
                     distanceMeters = 0.0,
                     elapsedMillis = 0L,
                     topSpeedKmh = 0f,
@@ -264,19 +315,9 @@ class LocationTrackingService : Service() {
         }
 
         val recordedStartSoc = activeStartSocPct
-        val settings = AppPreferences.settings.value
-        val computedEndSoc = recordedStartSoc?.let { startSoc ->
-            EvRangeMath.estimateRemainingSocPct(
-                startSocPct = startSoc,
-                distanceKm = distanceMeters / 1000.0,
-                whPerKm = settings.rideMode.whPerKm,
-                capacityWh = settings.batteryCapacityWh
-            )
-        }
-        if (computedEndSoc != null) {
-            AppPreferences.setLastSocPct(computedEndSoc)
-        }
+        val tripBikeId = activeBikeId
         activeStartSocPct = null
+        autoPauseTracker.reset()
 
         val startLat = points.firstOrNull()?.lat ?: lastKnownLat ?: 0.0
         val startLng = points.firstOrNull()?.lng ?: lastKnownLng ?: 0.0
@@ -299,6 +340,7 @@ class LocationTrackingService : Service() {
             it.copy(
                 isRecording = false,
                 isSaving = true,
+                isAutoPaused = false,
                 distanceMeters = 0.0,
                 elapsedMillis = 0L,
                 topSpeedKmh = 0f,
@@ -310,18 +352,40 @@ class LocationTrackingService : Service() {
 
         stopForeground(STOP_FOREGROUND_REMOVE)
 
-        val dao = AppDatabase.getInstance(applicationContext).tripDao()
+        val db = AppDatabase.getInstance(applicationContext)
+        val dao = db.tripDao()
+        val bikeDao = db.bikeDao()
         val appContext = applicationContext
         val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
 
         serviceScope.launch(Dispatchers.IO) {
+            val activeBike = bikeDao.getBikeByIdOnce(tripBikeId)
+            val fallbackSettings = AppPreferences.settings.value
+            val whPerKm = activeBike?.avgWhPerKm ?: fallbackSettings.avgWhPerKm
+            val capWh = activeBike?.batteryCapacityWh ?: fallbackSettings.batteryCapacityWh
+
+            val computedEndSoc = recordedStartSoc?.let { startSoc ->
+                EvRangeMath.estimateRemainingSocPct(
+                    startSocPct = startSoc,
+                    distanceKm = distanceMeters / 1000.0,
+                    whPerKm = whPerKm,
+                    capacityWh = capWh
+                )
+            }
+            if (computedEndSoc != null) {
+                AppPreferences.setLastSocPct(computedEndSoc)
+                if (activeBike != null) {
+                    bikeDao.updateBike(activeBike.copy(lastSocPct = computedEndSoc))
+                }
+            }
+
             val placeholderStart = if (isEnglish) "Resolving origin..." else "Mencari lokasi awal..."
             val placeholderEnd = if (isEnglish) "Resolving destination..." else "Mencari lokasi tujuan..."
             val entity = TripEntity(
                 startedAtMillis = recordingStartMillis,
                 endedAtMillis = endMillis,
                 distanceMeters = distanceMeters,
-                durationMillis = durationMillis,
+                durationMillis = effectiveDurationMillis,
                 avgSpeedKmh = avgSpeedKmh,
                 topSpeedKmh = topSpeedKmh,
                 startLat = startLat,
@@ -332,7 +396,8 @@ class LocationTrackingService : Service() {
                 endAddress = placeholderEnd,
                 routeJson = RoutePointCodec.encode(effectivePoints),
                 startSocPct = recordedStartSoc,
-                endSocPct = computedEndSoc
+                endSocPct = computedEndSoc,
+                bikeId = tripBikeId
             )
             val insertedId = dao.insertTrip(entity)
 
@@ -350,14 +415,37 @@ class LocationTrackingService : Service() {
         tickerJob?.cancel()
         tickerJob = serviceScope.launch {
             while (isActive && isRecording) {
-                val elapsed = System.currentTimeMillis() - recordingStartMillis
+                delay(1000L)
+                if (!isRecording) break
+                val now = System.currentTimeMillis()
+                val delta = (now - lastTickMillis).coerceIn(0L, 5000L)
+                lastTickMillis = now
+
+                val settings = AppPreferences.settings.value
+                val isPaused = autoPauseTracker.update(
+                    enabled = settings.autoPauseEnabled,
+                    pauseDelaySec = settings.autoPauseThresholdSec,
+                    speedKmh = lastReportedSpeedKmh,
+                    nowMillis = now
+                )
+                if (!isPaused) {
+                    activeElapsedMillis += delta
+                }
+
+                val dist = speedFilter.getDistanceMeters()
+                val avg = if (activeElapsedMillis >= 1000L && dist > 0.0) {
+                    (dist / 1000.0 / (activeElapsedMillis / 3_600_000.0)).toFloat()
+                } else {
+                    0f
+                }
+
                 TrackingRepository.updateState {
                     it.copy(
-                        elapsedMillis = elapsed,
-                        avgSpeedKmh = speedFilter.computeAvgSpeed(System.currentTimeMillis())
+                        elapsedMillis = activeElapsedMillis,
+                        isAutoPaused = isPaused,
+                        avgSpeedKmh = avg
                     )
                 }
-                delay(1000L)
             }
         }
     }
@@ -402,12 +490,16 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private fun updateNotification(speedKmh: Float, distanceMeters: Double) {
+    private fun updateNotification(speedKmh: Float, distanceMeters: Double, isAutoPaused: Boolean) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification(speedKmh, distanceMeters))
+        manager.notify(NOTIFICATION_ID, buildNotification(speedKmh, distanceMeters, isAutoPaused))
     }
 
-    private fun buildNotification(speedKmh: Float, distanceMeters: Double): Notification {
+    private fun buildNotification(
+        speedKmh: Float,
+        distanceMeters: Double,
+        isAutoPaused: Boolean
+    ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -432,11 +524,16 @@ class LocationTrackingService : Service() {
         val unit = if (isEnglish) "km/h" else "km/j"
         val speedText = String.format(Locale.US, "%.0f %s", speedKmh, unit)
         val distText = String.format(Locale.US, "%.2f km", distanceMeters / 1000.0)
+        val pauseLabel = if (isAutoPaused) {
+            if (isEnglish) " • Paused" else " • Jeda"
+        } else {
+            ""
+        }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(if (isEnglish) "EV Speed recording route" else "EV Speed merekam rute")
-            .setContentText("$speedText  •  $distText")
+            .setContentText("$speedText  •  $distText$pauseLabel")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
@@ -453,17 +550,22 @@ class LocationTrackingService : Service() {
         const val ACTION_START_RECORDING = "com.evspeed.app.action.START_RECORDING"
         const val ACTION_STOP_RECORDING = "com.evspeed.app.action.STOP_RECORDING"
         const val EXTRA_START_SOC_PCT = "com.evspeed.app.extra.START_SOC_PCT"
+        const val EXTRA_BIKE_ID = "com.evspeed.app.extra.BIKE_ID"
 
         fun sendAction(
             context: Context,
             action: String,
             foreground: Boolean = false,
-            startSocPct: Int? = null
+            startSocPct: Int? = null,
+            bikeId: Long? = null
         ) {
             val intent = Intent(context, LocationTrackingService::class.java).apply {
                 this.action = action
                 if (startSocPct != null) {
                     putExtra(EXTRA_START_SOC_PCT, startSocPct)
+                }
+                if (bikeId != null) {
+                    putExtra(EXTRA_BIKE_ID, bikeId)
                 }
             }
             if (foreground) {

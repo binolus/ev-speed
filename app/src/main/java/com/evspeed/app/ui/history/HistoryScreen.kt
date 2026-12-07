@@ -48,8 +48,11 @@ fun HistoryScreen(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
-    val dao = remember(context) { AppDatabase.getInstance(context).tripDao() }
-    val trips by dao.observeAllTrips().collectAsStateWithLifecycle(initialValue = emptyList())
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val dao = remember(db) { db.tripDao() }
+    val bikeDao = remember(db) { db.bikeDao() }
+    val activeBike by bikeDao.observeBikeById(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = null)
+    val trips by dao.observeTripsByBike(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
 
     val totalDistanceMeters = remember(trips) { trips.sumOf { it.distanceMeters } }
     val dateGroups = remember(trips, settings.language) {
@@ -84,8 +87,9 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val bikeSuffix = activeBike?.name?.let { " ($it)" }.orEmpty()
                     Text(
-                        text = strings.storedGpsOdometer,
+                        text = "${strings.storedGpsOdometer}$bikeSuffix",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary
                     )

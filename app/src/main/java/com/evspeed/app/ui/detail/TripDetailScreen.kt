@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.RoutePoint
 import com.evspeed.app.data.RoutePointCodec
+import com.evspeed.app.share.GpxExporter
 import com.evspeed.app.share.TouringCardRenderer
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
@@ -84,12 +86,16 @@ fun TripDetailScreen(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
-    val dao = remember(context) { AppDatabase.getInstance(context).tripDao() }
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val dao = remember(db) { db.tripDao() }
+    val bikeDao = remember(db) { db.bikeDao() }
     val trip by dao.observeTripById(tripId).collectAsStateWithLifecycle(initialValue = null)
+    val bike by bikeDao.observeBikeById(trip?.bikeId ?: settings.activeBikeId).collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    var isExportingGpx by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -291,6 +297,39 @@ fun TripDetailScreen(
                         color = palette.onAccent
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (isExportingGpx) return@OutlinedButton
+                    isExportingGpx = true
+                    shareError = null
+                    scope.launch {
+                        try {
+                            GpxExporter.exportAndShare(
+                                context = context,
+                                trip = currentTrip,
+                                bikeName = bike?.name ?: "EV Speed"
+                            )
+                        } catch (e: Exception) {
+                            shareError = "${strings.shareCardFailedPrefix} ${e.message ?: "error"}"
+                        } finally {
+                            isExportingGpx = false
+                        }
+                    }
+                },
+                enabled = !isExportingGpx,
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(
+                    text = if (isExportingGpx) strings.exportingGpx else strings.exportGpxCta,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

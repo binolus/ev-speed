@@ -12,6 +12,9 @@ interface ChargingDao {
     @Query("SELECT * FROM charging_logs ORDER BY chargedAtMillis DESC")
     fun observeAllLogs(): Flow<List<ChargingLogEntity>>
 
+    @Query("SELECT * FROM charging_logs WHERE bikeId = :bikeId ORDER BY chargedAtMillis DESC")
+    fun observeLogsByBike(bikeId: Long): Flow<List<ChargingLogEntity>>
+
     @Query("SELECT * FROM charging_logs ORDER BY chargedAtMillis DESC")
     suspend fun getAllLogsOnce(): List<ChargingLogEntity>
 
@@ -23,6 +26,9 @@ interface ChargingDao {
 
     @Query("DELETE FROM charging_logs WHERE id = :logId")
     suspend fun deleteLogById(logId: Long)
+
+    @Query("DELETE FROM charging_logs WHERE bikeId = :bikeId")
+    suspend fun deleteLogsByBike(bikeId: Long)
 
     @Query("DELETE FROM charging_logs")
     suspend fun clearAllLogs()

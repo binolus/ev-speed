@@ -1,5 +1,7 @@
 package com.evspeed.app.ui.settings
 
+import android.app.DatePickerDialog
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -8,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,14 +18,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -31,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,12 +61,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.withTransaction
 import com.evspeed.app.BuildConfig
 import com.evspeed.app.backup.BackupManager
 import com.evspeed.app.backup.BackupPayload
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.service.DocUrgency
+import com.evspeed.app.service.DocumentReminderEvaluator
+import com.evspeed.app.service.DocumentType
+import com.evspeed.app.service.ServiceStatusCalculator
 import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.components.ReleaseNotesView
@@ -72,8 +84,10 @@ import com.evspeed.app.update.GitHubUpdateManager
 import com.evspeed.app.update.UpdateCheckResult
 import com.evspeed.app.update.UpdateDownloadManager
 import com.evspeed.app.update.UpdateScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -87,16 +101,30 @@ fun SettingsScreen(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
-    val tripDao = remember(context) { AppDatabase.getInstance(context).tripDao() }
-    val gpsMetersNullable by tripDao.observeTotalDistanceMeters().collectAsStateWithLifecycle(initialValue = 0.0)
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val tripDao = remember(db) { db.tripDao() }
+    val bikeDao = remember(db) { db.bikeDao() }
+    val serviceDao = remember(db) { db.serviceDao() }
+    val chargingDao = remember(db) { db.chargingDao() }
+
+    val bikes by bikeDao.observeAllBikes().collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeBike = remember(bikes, settings.activeBikeId) {
+        bikes.firstOrNull { it.id == settings.activeBikeId } ?: bikes.firstOrNull()
+    }
+    val activeBikeId = activeBike?.id ?: settings.activeBikeId
+    val gpsMetersNullable by tripDao.observeTotalDistanceMetersByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = 0.0)
     val scope = rememberCoroutineScope()
 
+    val baseOdoKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
-    val totalOdoKm = settings.baseOdometerKm + gpsKm
+    val totalOdoKm = baseOdoKm + gpsKm
 
     var showBaseOdoDialog by remember { mutableStateOf(false) }
     var showBatteryDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
+    var showAddBikeDialog by remember { mutableStateOf(false) }
+    var bikeToEdit by remember { mutableStateOf<BikeEntity?>(null) }
+    var bikeToDelete by remember { mutableStateOf<BikeEntity?>(null) }
 
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
@@ -112,9 +140,9 @@ fun SettingsScreen(
             try {
                 val summary = BackupManager.exportToUri(context, uri)
                 backupStatus = if (settings.language == AppLanguage.EN) {
-                    "Backup saved (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs, ${summary.chargingLogCount} charges)."
+                    "Backup saved (${summary.bikeCount} bikes, ${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.chargingLogCount} charges)."
                 } else {
-                    "Backup tersimpan (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} servis, ${summary.chargingLogCount} cas)."
+                    "Backup tersimpan (${summary.bikeCount} motor, ${summary.tripCount} trip, ${summary.serviceItemCount} servis, ${summary.chargingLogCount} cas)."
                 }
             } catch (e: Exception) {
                 backupStatus = "Error: ${e.message ?: "export failed"}"
@@ -245,13 +273,272 @@ fun SettingsScreen(
             }
         }
 
-        // Section 3: Battery Pack, Calibration & Odometer
+        // Section 3: Multi-Motor Garage
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.garageTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary
+                    )
+                    OutlinedButton(
+                        onClick = { showAddBikeDialog = true },
+                        shape = RoundedCornerShape(4.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = " ${strings.addBikeCta}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                    }
+                }
+
+                bikes.forEach { bike ->
+                    val isSelected = bike.id == activeBikeId
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = palette.background,
+                        border = if (isSelected) BorderStroke(1.dp, palette.accent) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { AppPreferences.setActiveBikeId(bike.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = bike.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.textPrimary
+                                    )
+                                    if (isSelected) {
+                                        Text(
+                                            text = strings.activeBadge,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.accent
+                                        )
+                                    }
+                                }
+                                val sub = buildList {
+                                    if (bike.plateNumber.isNotBlank()) add(bike.plateNumber)
+                                    add("${bike.batteryVoltage.roundToInt()}V ${bike.batteryAh.roundToInt()}Ah")
+                                    add("${bike.avgWhPerKm.roundToInt()} Wh/km")
+                                }.joinToString(" · ")
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = palette.textSecondary
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { bikeToEdit = bike },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = strings.editBikeTitle,
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                if (bikes.size > 1) {
+                                    IconButton(
+                                        onClick = { bikeToDelete = bike },
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = strings.deleteBikeTitle,
+                                            tint = palette.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 4: Traffic-Light Auto-Pause
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.autoPauseTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.autoPauseBody,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = settings.autoPauseEnabled,
+                        onCheckedChange = { enabled ->
+                            AppPreferences.setAutoPause(enabled, settings.autoPauseThresholdSec)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
+                    )
+                }
+
+                if (settings.autoPauseEnabled) {
+                    Text(
+                        text = strings.autoPauseThresholdLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(5, 10, 15, 30).forEach { sec ->
+                            val selected = settings.autoPauseThresholdSec == sec
+                            Button(
+                                onClick = { AppPreferences.setAutoPause(true, sec) },
+                                shape = RoundedCornerShape(4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selected) palette.accent else palette.background,
+                                    contentColor = if (selected) palette.onAccent else palette.textPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                contentPadding = PaddingValues(vertical = 6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                            ) {
+                                Text(
+                                    text = "${sec}s",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = if (selected) palette.onAccent else palette.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 5: Documents & Tax (active bike)
+        if (activeBike != null) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "${strings.documentsTitle} (${activeBike.name})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+
+                    DocumentRow(
+                        label = strings.docStnkLabel,
+                        docType = DocumentType.STNK_ANNUAL,
+                        expiryMillis = activeBike.stnkExpiryMillis,
+                        onPickDate = {
+                            openDatePicker(context, activeBike.stnkExpiryMillis) { picked ->
+                                scope.launch(Dispatchers.IO) {
+                                    bikeDao.updateBike(activeBike.copy(stnkExpiryMillis = picked))
+                                }
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = palette.border, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                    DocumentRow(
+                        label = strings.docPlateLabel,
+                        docType = DocumentType.PLATE_5YEAR,
+                        expiryMillis = activeBike.plateExpiryMillis,
+                        onPickDate = {
+                            openDatePicker(context, activeBike.plateExpiryMillis) { picked ->
+                                scope.launch(Dispatchers.IO) {
+                                    bikeDao.updateBike(activeBike.copy(plateExpiryMillis = picked))
+                                }
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = palette.border, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                    DocumentRow(
+                        label = strings.docSimLabel,
+                        docType = DocumentType.SIM_LICENSE,
+                        expiryMillis = activeBike.simExpiryMillis,
+                        onPickDate = {
+                            openDatePicker(context, activeBike.simExpiryMillis) { picked ->
+                                scope.launch(Dispatchers.IO) {
+                                    bikeDao.updateBike(activeBike.copy(simExpiryMillis = picked))
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // Section 6: Battery Pack, Calibration & Odometer (active bike)
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
+                val volt = activeBike?.batteryVoltage ?: settings.batteryVoltage
+                val ah = activeBike?.batteryAh ?: settings.batteryAh
+                val whPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm
+                val capWh = (volt * ah).roundToInt()
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -266,9 +553,8 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
-                        val capWh = settings.batteryCapacityWh.roundToInt()
                         Text(
-                            text = "${settings.batteryVoltage.roundToInt()}V ${settings.batteryAh.roundToInt()}Ah ($capWh Wh) · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong())}/kWh",
+                            text = "${volt.roundToInt()}V ${ah.roundToInt()}Ah ($capWh Wh) · ${whPerKm.roundToInt()} Wh/km · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong())}/kWh",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
@@ -284,6 +570,8 @@ fun SettingsScreen(
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
+                val panelRef = activeBike?.speedoRefPanelKmh ?: settings.speedoRefPanelKmh
+                val gpsRef = activeBike?.speedoRefGpsKmh ?: settings.speedoRefGpsKmh
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -298,13 +586,10 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
-                        val devPct = EvRangeMath.calculateSpeedoDeviationPct(
-                            settings.speedoRefPanelKmh,
-                            settings.speedoRefGpsKmh
-                        )
+                        val devPct = EvRangeMath.calculateSpeedoDeviationPct(panelRef, gpsRef)
                         val calText = if (devPct != null) {
                             val sign = if (devPct >= 0f) "+" else ""
-                            "Panel ${settings.speedoRefPanelKmh.roundToInt()} vs GPS ${settings.speedoRefGpsKmh.roundToInt()} ($sign${devPct.roundToInt()}%)"
+                            "Panel ${panelRef.roundToInt()} vs GPS ${gpsRef.roundToInt()} ($sign${devPct.roundToInt()}%)"
                         } else {
                             strings.calibrationEmptyBody
                         }
@@ -340,7 +625,7 @@ fun SettingsScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
+                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(baseOdoKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
@@ -352,7 +637,7 @@ fun SettingsScreen(
             }
         }
 
-        // Section 4: Backup & Restore
+        // Section 7: Backup & Restore
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -419,14 +704,13 @@ fun SettingsScreen(
             }
         }
 
-        // Section 5: catat-sehat style 3-row Updater & Changelog Card
+        // Section 8: Updater & Changelog Card
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                // Row 1: Check for App Updates
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -489,7 +773,6 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = palette.border, thickness = 1.dp)
 
-                // Row 2: Release Notes (Offline Changelog)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -533,7 +816,6 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = palette.border, thickness = 1.dp)
 
-                // Row 3: Automatic Update Notifications toggle
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -582,7 +864,6 @@ fun SettingsScreen(
             }
         }
 
-        // Clean Footer
         Text(
             text = "EV Speed v${BuildConfig.VERSION_NAME} · ${strings.settingsFooterSuffix}",
             style = MaterialTheme.typography.labelMedium,
@@ -596,37 +877,170 @@ fun SettingsScreen(
 
     if (showBaseOdoDialog) {
         BaseOdometerDialog(
-            currentBaseKm = settings.baseOdometerKm,
+            currentBaseKm = baseOdoKm,
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
-                AppPreferences.setBaseOdometerKm(newBaseKm)
                 showBaseOdoDialog = false
+                if (activeBikeId == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+                activeBike?.let { bike ->
+                    scope.launch(Dispatchers.IO) {
+                        bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                    }
+                }
             }
         )
     }
 
     if (showBatteryDialog) {
         BatteryConfigDialog(
-            initialVoltage = settings.batteryVoltage,
-            initialAh = settings.batteryAh,
+            initialVoltage = activeBike?.batteryVoltage ?: settings.batteryVoltage,
+            initialAh = activeBike?.batteryAh ?: settings.batteryAh,
+            initialAvgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
             initialTariff = settings.electricityTariffIdr,
             onDismiss = { showBatteryDialog = false },
-            onSave = { v, ah, tariff ->
-                AppPreferences.setBatterySpec(v, ah)
-                AppPreferences.setElectricityTariffIdr(tariff)
+            onSave = { v, ah, avgWh, tariff ->
                 showBatteryDialog = false
+                if (activeBikeId == 1L) {
+                    AppPreferences.setBatterySpec(v, ah)
+                    AppPreferences.setAvgWhPerKm(avgWh)
+                }
+                AppPreferences.setElectricityTariffIdr(tariff)
+                activeBike?.let { bike ->
+                    scope.launch(Dispatchers.IO) {
+                        bikeDao.updateBike(
+                            bike.copy(
+                                batteryVoltage = v,
+                                batteryAh = ah,
+                                avgWhPerKm = avgWh
+                            )
+                        )
+                    }
+                }
             }
         )
     }
 
     if (showCalibrationDialog) {
         SpeedoCalibrationDialog(
-            initialPanelKmh = settings.speedoRefPanelKmh,
-            initialGpsKmh = settings.speedoRefGpsKmh,
+            initialPanelKmh = activeBike?.speedoRefPanelKmh ?: settings.speedoRefPanelKmh,
+            initialGpsKmh = activeBike?.speedoRefGpsKmh ?: settings.speedoRefGpsKmh,
             onDismiss = { showCalibrationDialog = false },
             onSave = { panelKmh, gpsKmh ->
-                AppPreferences.setSpeedoCalibration(panelKmh, gpsKmh)
                 showCalibrationDialog = false
+                if (activeBikeId == 1L) {
+                    AppPreferences.setSpeedoCalibration(panelKmh, gpsKmh)
+                }
+                activeBike?.let { bike ->
+                    scope.launch(Dispatchers.IO) {
+                        bikeDao.updateBike(
+                            bike.copy(
+                                speedoRefPanelKmh = panelKmh,
+                                speedoRefGpsKmh = gpsKmh
+                            )
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    if (showAddBikeDialog) {
+        BikeEditorDialog(
+            title = strings.addBikeTitle,
+            initialName = "",
+            initialPlate = "",
+            initialVoltage = 72.0,
+            initialAh = 48.0,
+            initialAvgWhPerKm = 24.0,
+            initialBaseOdoKm = 0.0,
+            onDismiss = { showAddBikeDialog = false },
+            onSave = { name, plate, volt, ah, whPerKm, odo ->
+                showAddBikeDialog = false
+                scope.launch(Dispatchers.IO) {
+                    val newId = bikeDao.insertBike(
+                        BikeEntity(
+                            name = name,
+                            plateNumber = plate,
+                            baseOdometerKm = odo,
+                            batteryVoltage = volt,
+                            batteryAh = ah,
+                            avgWhPerKm = whPerKm
+                        )
+                    )
+                    serviceDao.insertItems(
+                        ServiceStatusCalculator.defaultEvServiceItems(
+                            currentOdometerKm = odo,
+                            bikeId = newId
+                        )
+                    )
+                    AppPreferences.setActiveBikeId(newId)
+                }
+            }
+        )
+    }
+
+    bikeToEdit?.let { editing ->
+        BikeEditorDialog(
+            title = strings.editBikeTitle,
+            initialName = editing.name,
+            initialPlate = editing.plateNumber,
+            initialVoltage = editing.batteryVoltage,
+            initialAh = editing.batteryAh,
+            initialAvgWhPerKm = editing.avgWhPerKm,
+            initialBaseOdoKm = editing.baseOdometerKm,
+            onDismiss = { bikeToEdit = null },
+            onSave = { name, plate, volt, ah, whPerKm, odo ->
+                bikeToEdit = null
+                scope.launch(Dispatchers.IO) {
+                    bikeDao.updateBike(
+                        editing.copy(
+                            name = name,
+                            plateNumber = plate,
+                            batteryVoltage = volt,
+                            batteryAh = ah,
+                            avgWhPerKm = whPerKm,
+                            baseOdometerKm = odo
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    bikeToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { bikeToDelete = null },
+            containerColor = palette.surface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = { Text("${strings.deleteBikeTitle} (${target.name})") },
+            text = { Text(strings.deleteBikeBody) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        bikeToDelete = null
+                        scope.launch(Dispatchers.IO) {
+                            db.withTransaction {
+                                tripDao.deleteTripsByBike(target.id)
+                                serviceDao.deleteItemsByBike(target.id)
+                                serviceDao.deleteLogsByBike(target.id)
+                                chargingDao.deleteLogsByBike(target.id)
+                                bikeDao.deleteBikeById(target.id)
+                            }
+                            val remaining = bikeDao.getAllBikesOnce()
+                            if (remaining.isNotEmpty() && settings.activeBikeId == target.id) {
+                                AppPreferences.setActiveBikeId(remaining.first().id)
+                            }
+                        }
+                    }
+                ) {
+                    Text(strings.deleteAction, color = palette.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bikeToDelete = null }) {
+                    Text(strings.cancelAction, color = palette.textPrimary)
+                }
             }
         )
     }
@@ -781,9 +1195,9 @@ fun SettingsScreen(
             title = { Text(strings.restoreDialogTitle) },
             text = {
                 val msg = if (settings.language == AppLanguage.EN) {
-                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.trips.size} trips, ${payload.serviceItems.size} service items, ${payload.serviceLogs.size} logs, and ${payload.chargingLogs.size} charges. Current data will be replaced."
+                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.bikes.size.coerceAtLeast(1)} bikes, ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.chargingLogs.size} charges. Current data will be replaced."
                 } else {
-                    "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, ${payload.serviceLogs.size} riwayat servis, dan ${payload.chargingLogs.size} catatan cas. Data saat ini akan diganti dengan isi backup ini."
+                    "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.bikes.size.coerceAtLeast(1)} motor, ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.chargingLogs.size} catatan cas. Data saat ini akan diganti."
                 }
                 Text(msg)
             },
@@ -797,9 +1211,9 @@ fun SettingsScreen(
                             try {
                                 val summary = BackupManager.restorePayload(context, toRestore)
                                 backupStatus = if (settings.language == AppLanguage.EN) {
-                                    "Restore completed (${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.serviceLogCount} logs, ${summary.chargingLogCount} charges)."
+                                    "Restore completed (${summary.bikeCount} bikes, ${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.chargingLogCount} charges)."
                                 } else {
-                                    "Restore berhasil (${summary.tripCount} trip, ${summary.serviceItemCount} komponen, ${summary.serviceLogCount} servis, ${summary.chargingLogCount} cas)."
+                                    "Restore berhasil (${summary.bikeCount} motor, ${summary.tripCount} trip, ${summary.serviceItemCount} servis, ${summary.chargingLogCount} cas)."
                                 }
                             } catch (e: Exception) {
                                 backupStatus = "Error: ${e.message ?: "restore failed"}"
@@ -822,17 +1236,98 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun DocumentRow(
+    label: String,
+    docType: DocumentType,
+    expiryMillis: Long?,
+    onPickDate: () -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val status = DocumentReminderEvaluator.evaluateExpiry(docType, expiryMillis)
+
+    val statusColor = when (status?.urgency) {
+        DocUrgency.EXPIRED -> palette.danger
+        DocUrgency.DUE_SOON -> palette.warning
+        DocUrgency.OK -> palette.success
+        null -> palette.textSecondary
+    }
+    val subText = if (status == null) {
+        strings.docNotSet
+    } else {
+        val dateStr = Formatters.formatDateOnly(status.expiryMillis)
+        val remStr = if (status.remainingDays < 0L) {
+            "${strings.docExpiredPrefix} ${-status.remainingDays} ${strings.daysUnit}"
+        } else {
+            "${strings.docDueInPrefix} ${status.remainingDays} ${strings.daysUnit}"
+        }
+        "$dateStr · $remStr"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPickDate)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary
+            )
+            Text(
+                text = subText,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = statusColor
+            )
+        }
+        TextButton(onClick = onPickDate) {
+            Text(strings.changeAction, color = palette.accent)
+        }
+    }
+}
+
+private fun openDatePicker(
+    context: Context,
+    currentMillis: Long?,
+    onDateSelected: (Long) -> Unit
+) {
+    val cal = Calendar.getInstance()
+    if (currentMillis != null && currentMillis > 0L) {
+        cal.timeInMillis = currentMillis
+    }
+    DatePickerDialog(
+        context,
+        { _, year, month, day ->
+            val picked = Calendar.getInstance().apply {
+                set(year, month, day, 23, 59, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            onDateSelected(picked.timeInMillis)
+        },
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH),
+        cal.get(Calendar.DAY_OF_MONTH)
+    ).show()
+}
+
+@Composable
 private fun BatteryConfigDialog(
     initialVoltage: Double,
     initialAh: Double,
+    initialAvgWhPerKm: Double,
     initialTariff: Int,
     onDismiss: () -> Unit,
-    onSave: (voltage: Double, ah: Double, tariff: Int) -> Unit
+    onSave: (voltage: Double, ah: Double, avgWhPerKm: Double, tariff: Int) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     var voltInput by remember { mutableStateOf(initialVoltage.roundToInt().toString()) }
     var ahInput by remember { mutableStateOf(initialAh.roundToInt().toString()) }
+    var whPerKmInput by remember { mutableStateOf(initialAvgWhPerKm.roundToInt().toString()) }
     var tariffInput by remember { mutableStateOf(initialTariff.toString()) }
 
     val previewV = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
@@ -866,6 +1361,13 @@ private fun BatteryConfigDialog(
                     )
                 }
                 OutlinedTextField(
+                    value = whPerKmInput,
+                    onValueChange = { whPerKmInput = it },
+                    label = { Text(strings.avgWhPerKmLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                OutlinedTextField(
                     value = tariffInput,
                     onValueChange = { tariffInput = it.filter { ch -> ch.isDigit() } },
                     label = { Text(strings.tariffShortLabel) },
@@ -882,10 +1384,112 @@ private fun BatteryConfigDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val v = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
-                    val ah = ahInput.replace(',', '.').toDoubleOrNull() ?: initialAh
-                    val tariff = tariffInput.toIntOrNull() ?: initialTariff
-                    onSave(v, ah, tariff)
+                    val v = voltInput.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: initialVoltage
+                    val ah = ahInput.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: initialAh
+                    val whPerKm = whPerKmInput.replace(',', '.').toDoubleOrNull()?.coerceIn(5.0, 120.0) ?: initialAvgWhPerKm
+                    val tariff = tariffInput.toIntOrNull()?.coerceAtLeast(0) ?: initialTariff
+                    onSave(v, ah, whPerKm, tariff)
+                }
+            ) {
+                Text(strings.saveAction, color = palette.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancelAction, color = palette.textPrimary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BikeEditorDialog(
+    title: String,
+    initialName: String,
+    initialPlate: String,
+    initialVoltage: Double,
+    initialAh: Double,
+    initialAvgWhPerKm: Double,
+    initialBaseOdoKm: Double,
+    onDismiss: () -> Unit,
+    onSave: (name: String, plate: String, volt: Double, ah: Double, whPerKm: Double, odoKm: Double) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var name by remember { mutableStateOf(initialName) }
+    var plate by remember { mutableStateOf(initialPlate) }
+    var voltInput by remember { mutableStateOf(initialVoltage.roundToInt().toString()) }
+    var ahInput by remember { mutableStateOf(initialAh.roundToInt().toString()) }
+    var whPerKmInput by remember { mutableStateOf(initialAvgWhPerKm.roundToInt().toString()) }
+    var odoInput by remember { mutableStateOf(Formatters.formatOdometerKm(initialBaseOdoKm)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(strings.bikeNameLabel) },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = plate,
+                    onValueChange = { plate = it },
+                    label = { Text(strings.bikePlateLabel) },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = voltInput,
+                        onValueChange = { voltInput = it },
+                        label = { Text(strings.batteryVoltageLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = ahInput,
+                        onValueChange = { ahInput = it },
+                        label = { Text(strings.batteryAhLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = whPerKmInput,
+                        onValueChange = { whPerKmInput = it },
+                        label = { Text(strings.avgWhPerKmLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = odoInput,
+                        onValueChange = { odoInput = it },
+                        label = { Text(strings.baseOdoField) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.trim().isNotEmpty(),
+                onClick = {
+                    val v = voltInput.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: initialVoltage
+                    val ah = ahInput.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: initialAh
+                    val wh = whPerKmInput.replace(',', '.').toDoubleOrNull()?.coerceIn(5.0, 120.0) ?: initialAvgWhPerKm
+                    val odo = odoInput.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: initialBaseOdoKm
+                    onSave(name.trim(), plate.trim(), v, ah, wh, odo)
                 }
             ) {
                 Text(strings.saveAction, color = palette.accent)

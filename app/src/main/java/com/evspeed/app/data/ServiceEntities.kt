@@ -12,7 +12,8 @@ data class ServiceItemEntity(
     val intervalDays: Int?,
     val lastServiceOdometerKm: Double,
     val lastServiceDateMillis: Long,
-    val notes: String = ""
+    val notes: String = "",
+    val bikeId: Long = 1L
 )
 
 @Entity(tableName = "service_logs")
@@ -24,5 +25,6 @@ data class ServiceLogEntity(
     val serviceDateMillis: Long,
     val odometerKm: Double,
     val costIdr: Long = 0L,
-    val notes: String = ""
+    val notes: String = "",
+    val bikeId: Long = 1L
 )

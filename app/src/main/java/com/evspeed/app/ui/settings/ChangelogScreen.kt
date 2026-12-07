@@ -198,6 +198,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "0.4.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Multi-Motor Garage",
+                        "Manage multiple electric motorcycles with separate odometers, battery specs, routes, service schedules, and charging logs."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Traffic-Light Auto-Pause",
+                        "Automatically pause active trip duration when stopped past a configurable threshold (5s-30s) so average speed stays accurate."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Document & Tax Reminders + GPX Export",
+                        "Track annual STNK tax, 5-year plate, and SIM license expiries per bike, plus export any route as standard .gpx."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Simplified Start-Trip Battery Prompt",
+                        "Removed per-trip riding mode buttons and replaced them with a single configurable Wh/km baseline per bike."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "0.3.0",
                 items = listOf(
                     ChangelogEntry(
@@ -271,6 +296,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "0.4.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Garasi Multi-Motor",
+                    "Pisahkan odometer, spesifikasi baterai, riwayat rute, jadwal servis, dan log charging untuk beberapa motor listrik."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Auto-Pause Lampu Merah",
+                    "Otomatis menjeda durasi trip saat berhenti melebihi ambang detik (5s-30s) agar kecepatan rata-rata tetap akurat."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Pengingat Dokumen & Ekspor GPX",
+                    "Catat jatuh tempo pajak STNK, plat 5 tahunan, dan SIM, serta ekspor rute perjalanan ke format standar .gpx."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Prompt Baterai Start Trip Lebih Ringkas",
+                    "Pilihan mode Eco/Normal/Sport dihapus dan diganti satu rata-rata konsumsi Wh/km per motor."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "0.3.0",
             items = listOf(

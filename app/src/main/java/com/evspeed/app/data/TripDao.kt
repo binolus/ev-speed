@@ -12,14 +12,23 @@ interface TripDao {
     @Query("SELECT * FROM trips ORDER BY startedAtMillis DESC")
     fun observeAllTrips(): Flow<List<TripEntity>>
 
+    @Query("SELECT * FROM trips WHERE bikeId = :bikeId ORDER BY startedAtMillis DESC")
+    fun observeTripsByBike(bikeId: Long): Flow<List<TripEntity>>
+
     @Query("SELECT * FROM trips ORDER BY startedAtMillis DESC")
     suspend fun getAllTripsOnce(): List<TripEntity>
 
     @Query("SELECT SUM(distanceMeters) FROM trips")
     fun observeTotalDistanceMeters(): Flow<Double?>
 
+    @Query("SELECT SUM(distanceMeters) FROM trips WHERE bikeId = :bikeId")
+    fun observeTotalDistanceMetersByBike(bikeId: Long): Flow<Double?>
+
     @Query("SELECT SUM(distanceMeters) FROM trips")
     suspend fun getTotalDistanceMetersOnce(): Double?
+
+    @Query("SELECT SUM(distanceMeters) FROM trips WHERE bikeId = :bikeId")
+    suspend fun getTotalDistanceMetersByBikeOnce(bikeId: Long): Double?
 
     @Query("SELECT * FROM trips WHERE id = :tripId LIMIT 1")
     fun observeTripById(tripId: Long): Flow<TripEntity?>
@@ -35,6 +44,9 @@ interface TripDao {
 
     @Query("DELETE FROM trips WHERE id = :tripId")
     suspend fun deleteTripById(tripId: Long)
+
+    @Query("DELETE FROM trips WHERE bikeId = :bikeId")
+    suspend fun deleteTripsByBike(bikeId: Long)
 
     @Query("DELETE FROM trips")
     suspend fun clearAllTrips()

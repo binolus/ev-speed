@@ -12,6 +12,7 @@ enum class GpsSignalState {
 data class TrackingUiState(
     val isRecording: Boolean = false,
     val isSaving: Boolean = false,
+    val isAutoPaused: Boolean = false,
     val currentSpeedKmh: Float = 0f,
     val distanceMeters: Double = 0.0,
     val elapsedMillis: Long = 0L,
@@ -20,6 +21,7 @@ data class TrackingUiState(
     val accuracyMeters: Float? = null,
     val altitudeMeters: Double? = null,
     val activeStartSocPct: Int? = null,
+    val activeBikeId: Long = 1L,
     val gpsSignal: GpsSignalState = GpsSignalState.SEARCHING,
     val activePoints: List<RoutePoint> = emptyList(),
     val errorMessage: String? = null

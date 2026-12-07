@@ -12,15 +12,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TripEntity::class,
         ServiceItemEntity::class,
         ServiceLogEntity::class,
-        ChargingLogEntity::class
+        ChargingLogEntity::class,
+        BikeEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun tripDao(): TripDao
     abstract fun serviceDao(): ServiceDao
     abstract fun chargingDao(): ChargingDao
+    abstract fun bikeDao(): BikeDao
 
     companion object {
         @Volatile
@@ -80,6 +82,43 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bikes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `plateNumber` TEXT NOT NULL,
+                        `baseOdometerKm` REAL NOT NULL,
+                        `batteryVoltage` REAL NOT NULL,
+                        `batteryAh` REAL NOT NULL,
+                        `avgWhPerKm` REAL NOT NULL,
+                        `lastSocPct` INTEGER NOT NULL,
+                        `speedoRefPanelKmh` REAL NOT NULL,
+                        `speedoRefGpsKmh` REAL NOT NULL,
+                        `stnkExpiryMillis` INTEGER,
+                        `plateExpiryMillis` INTEGER,
+                        `simExpiryMillis` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `bikes` (
+                        `id`, `name`, `plateNumber`, `baseOdometerKm`, `batteryVoltage`, `batteryAh`,
+                        `avgWhPerKm`, `lastSocPct`, `speedoRefPanelKmh`, `speedoRefGpsKmh`,
+                        `stnkExpiryMillis`, `plateExpiryMillis`, `simExpiryMillis`
+                    ) VALUES (1, 'Motor EV Utama', '', 0.0, 72.0, 48.0, 24.0, 100, 0.0, 0.0, NULL, NULL, NULL)
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `trips` ADD COLUMN `bikeId` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `service_items` ADD COLUMN `bikeId` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `service_logs` ADD COLUMN `bikeId` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `charging_logs` ADD COLUMN `bikeId` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -87,7 +126,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ev_speed.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

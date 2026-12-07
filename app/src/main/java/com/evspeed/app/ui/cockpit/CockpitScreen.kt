@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -64,8 +65,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
-import com.evspeed.app.data.RideMode
+import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.tracking.GpsSignalState
 import com.evspeed.app.tracking.InclinometerTracker
@@ -85,12 +87,19 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by TrackingRepository.uiState.collectAsStateWithLifecycle()
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val bikeDao = remember(context) { AppDatabase.getInstance(context).bikeDao() }
+    val bikes by bikeDao.observeAllBikes().collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeBike = remember(bikes, settings.activeBikeId) {
+        bikes.firstOrNull { it.id == settings.activeBikeId } ?: bikes.firstOrNull()
+    }
+
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
 
     var hasFineLocation by remember { mutableStateOf(hasFinePermission(context)) }
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
     var showStartSocDialog by remember { mutableStateOf(false) }
+    var showBikePicker by remember { mutableStateOf(false) }
     var zeroCalibratedBanner by remember { mutableStateOf(false) }
 
     val inclinometer = remember(context) { InclinometerTracker(context) }
@@ -167,30 +176,36 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    val bikeCapacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
+    val bikeWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm
+    val bikeLastSoc = activeBike?.lastSocPct ?: settings.lastSocPct
+    val bikePanelRef = activeBike?.speedoRefPanelKmh ?: settings.speedoRefPanelKmh
+    val bikeGpsRef = activeBike?.speedoRefGpsKmh ?: settings.speedoRefGpsKmh
+
     val displayedSocPct = if (state.isRecording && state.activeStartSocPct != null) {
         EvRangeMath.estimateRemainingSocPct(
             startSocPct = state.activeStartSocPct!!,
             distanceKm = state.distanceMeters / 1000.0,
-            whPerKm = settings.rideMode.whPerKm,
-            capacityWh = settings.batteryCapacityWh
+            whPerKm = bikeWhPerKm,
+            capacityWh = bikeCapacityWh
         )
     } else {
-        settings.lastSocPct
+        bikeLastSoc
     }
     val remainingRangeKm = EvRangeMath.estimateRemainingRangeKm(
         currentSocPct = displayedSocPct,
-        whPerKm = settings.rideMode.whPerKm,
-        capacityWh = settings.batteryCapacityWh
+        whPerKm = bikeWhPerKm,
+        capacityWh = bikeCapacityWh
     )
     val slopeDeg = rawPitchDeg - settings.inclinometerZeroDeg
     val panelEstimateKmh = EvRangeMath.estimatePanelSpeedKmh(
         gpsKmh = state.currentSpeedKmh,
-        panelRefKmh = settings.speedoRefPanelKmh,
-        gpsRefKmh = settings.speedoRefGpsKmh
+        panelRefKmh = bikePanelRef,
+        gpsRefKmh = bikeGpsRef
     )
     val deviationPct = EvRangeMath.calculateSpeedoDeviationPct(
-        panelKmh = settings.speedoRefPanelKmh,
-        gpsKmh = settings.speedoRefGpsKmh
+        panelKmh = bikePanelRef,
+        gpsKmh = bikeGpsRef
     )
 
     Column(
@@ -205,22 +220,49 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "EV SPEED",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.8.sp
-                ),
-                color = palette.textPrimary
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !state.isRecording && bikes.isNotEmpty()) {
+                        showBikePicker = true
+                    }
+            ) {
+                Text(
+                    text = "EV SPEED",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 2.8.sp
+                    ),
+                    color = palette.textPrimary
+                )
+                if (activeBike != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = activeBike.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!state.isRecording && bikes.size > 1) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = strings.switchBikeTitle,
+                                tint = palette.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (state.isRecording) {
-                    RecordingStatusBadge()
+                    RecordingStatusBadge(isAutoPaused = state.isAutoPaused)
                 }
                 GpsStatusChip(
                     hasPermission = hasFineLocation,
@@ -328,7 +370,6 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 )
             }
 
-            // EV Battery, Range, Inclinometer (tap to zero) & Elevation
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
@@ -376,7 +417,6 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Trip, Top Speed, Duration
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
@@ -467,9 +507,9 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
     if (showStartSocDialog) {
         StartTripSocDialog(
-            initialSocPct = settings.lastSocPct,
-            initialMode = settings.rideMode,
-            batteryCapacityWh = settings.batteryCapacityWh,
+            initialSocPct = bikeLastSoc,
+            avgWhPerKm = bikeWhPerKm,
+            batteryCapacityWh = bikeCapacityWh,
             onDismiss = { showStartSocDialog = false },
             onSkip = {
                 showStartSocDialog = false
@@ -477,18 +517,31 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     context = context,
                     action = LocationTrackingService.ACTION_START_RECORDING,
                     foreground = true,
-                    startSocPct = null
+                    startSocPct = null,
+                    bikeId = activeBike?.id ?: settings.activeBikeId
                 )
             },
-            onStartWithSoc = { socPct, mode ->
+            onStartWithSoc = { socPct ->
                 showStartSocDialog = false
-                AppPreferences.setRideMode(mode)
                 LocationTrackingService.sendAction(
                     context = context,
                     action = LocationTrackingService.ACTION_START_RECORDING,
                     foreground = true,
-                    startSocPct = socPct
+                    startSocPct = socPct,
+                    bikeId = activeBike?.id ?: settings.activeBikeId
                 )
+            }
+        )
+    }
+
+    if (showBikePicker && bikes.isNotEmpty()) {
+        BikePickerDialog(
+            bikes = bikes,
+            activeBikeId = activeBike?.id ?: settings.activeBikeId,
+            onDismiss = { showBikePicker = false },
+            onSelectBike = { selected ->
+                AppPreferences.setActiveBikeId(selected.id)
+                showBikePicker = false
             }
         )
     }
@@ -497,21 +550,20 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun StartTripSocDialog(
     initialSocPct: Int,
-    initialMode: RideMode,
+    avgWhPerKm: Double,
     batteryCapacityWh: Double,
     onDismiss: () -> Unit,
     onSkip: () -> Unit,
-    onStartWithSoc: (socPct: Int, mode: RideMode) -> Unit
+    onStartWithSoc: (socPct: Int) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     var socFloat by remember { mutableFloatStateOf(initialSocPct.toFloat()) }
-    var selectedMode by remember { mutableStateOf(initialMode) }
 
     val socInt = socFloat.roundToInt().coerceIn(0, 100)
     val estRange = EvRangeMath.estimateRemainingRangeKm(
         currentSocPct = socInt,
-        whPerKm = selectedMode.whPerKm,
+        whPerKm = avgWhPerKm,
         capacityWh = batteryCapacityWh
     )
 
@@ -540,7 +592,7 @@ private fun StartTripSocDialog(
                         color = palette.accent
                     )
                     Text(
-                        text = "${strings.rangeEstLabel}: ${estRange.roundToInt()} km",
+                        text = "${strings.rangeEstLabel}: ${estRange.roundToInt()} km (${avgWhPerKm.roundToInt()} Wh/km)",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textPrimary
                     )
@@ -556,44 +608,10 @@ private fun StartTripSocDialog(
                         inactiveTrackColor = palette.background
                     )
                 )
-
-                Text(
-                    text = strings.rideModeLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RideMode.entries.forEach { mode ->
-                        val active = selectedMode == mode
-                        Button(
-                            onClick = { selectedMode = mode },
-                            shape = RoundedCornerShape(4.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (active) palette.accent else palette.background,
-                                contentColor = if (active) palette.onAccent else palette.textPrimary
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                        ) {
-                            Text(
-                                text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) palette.onAccent else palette.textPrimary
-                            )
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onStartWithSoc(socInt, selectedMode) }) {
+            TextButton(onClick = { onStartWithSoc(socInt) }) {
                 Text(strings.startNowAction, color = palette.accent)
             }
         },
@@ -606,7 +624,75 @@ private fun StartTripSocDialog(
 }
 
 @Composable
-private fun RecordingStatusBadge() {
+private fun BikePickerDialog(
+    bikes: List<BikeEntity>,
+    activeBikeId: Long,
+    onDismiss: () -> Unit,
+    onSelectBike: (BikeEntity) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = { Text(strings.switchBikeTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                bikes.forEach { bike ->
+                    val selected = bike.id == activeBikeId
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = palette.background,
+                        border = if (selected) BorderStroke(1.dp, palette.accent) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectBike(bike) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bike.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary
+                                )
+                                val subtitle = buildList {
+                                    if (bike.plateNumber.isNotBlank()) add(bike.plateNumber)
+                                    add("${bike.batteryVoltage.roundToInt()}V ${bike.batteryAh.roundToInt()}Ah")
+                                }.joinToString(" · ")
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            if (selected) {
+                                Text(
+                                    text = strings.activeBadge,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.closeAction, color = palette.textPrimary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun RecordingStatusBadge(isAutoPaused: Boolean) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     Row(
@@ -621,10 +707,10 @@ private fun RecordingStatusBadge() {
             modifier = Modifier
                 .size(7.dp)
                 .clip(CircleShape)
-                .background(palette.danger)
+                .background(if (isAutoPaused) palette.warning else palette.danger)
         )
         Text(
-            text = strings.recordingBadge,
+            text = if (isAutoPaused) strings.autoPausedBadge else strings.recordingBadge,
             style = MaterialTheme.typography.labelMedium,
             color = palette.textPrimary
         )

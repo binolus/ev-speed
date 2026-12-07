@@ -26,14 +26,15 @@
 
 ## Key Features
 
-- **Real-Time GPS Speedometer, Range & Inclinometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`), live estimated battery `%` and remaining range (`km`), road slope angle with 1-tap `0°` calibration, GPS elevation, and panel-vs-GPS speed deviation readout.
+- **Real-Time GPS Speedometer, Range & Inclinometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`), live estimated battery `%` and remaining range (`km`) from a per-bike `Wh/km` baseline, road slope angle with 1-tap `0°` calibration, GPS elevation, and panel-vs-GPS speed deviation readout.
 - **Tesla-Inspired Dual Theme**: defaults to **Carbon Dark** (`#171A20`) for night riding with an instant switch to **Tesla White** (`#FFFFFF`) for bright daylight, paired with a single Electric Blue (`#3E6AE1`) accent.
-- **Background Route Recording (Start -> Stop)**: asks for starting battery `%` and riding mode (`Eco`, `Normal`, `Sport`), then records GPS coordinates via Android `ForegroundService` (`location`) even when the screen is off.
-- **Route Map & Reverse Geocoding**: displays recorded routes on OpenStreetMap (`osmdroid`) with zero API keys required, smooth 1-finger panning, a route Focus button, and automatic start/end place-name lookup.
-- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) with battery usage and exports `1080x1350` PNG summary cards via the Android Share Sheet.
-- **EV Maintenance & Charging Log (Service Tab)**: tracks 8 customizable EV components linked to GPS + initial bike odometer, records service logs and charging sessions (`kWh` & cost), and sends local reminder notifications.
+- **Multi-Motor Garage**: manage multiple electric motorcycles with separate odometers, battery specs (`V`, `Ah`, `Wh/km`), ride histories, charging logs, service schedules, and speedo calibrations.
+- **Background Route Recording & Traffic-Light Auto-Pause**: prompts for starting battery `%`, records GPS coordinates via Android `ForegroundService` (`location`) with screen off, and automatically pauses active trip duration at red lights (`5s`, `10s`, `15s`, `30s` configurable).
+- **Route Map, Reverse Geocoding & GPX Export**: displays recorded routes on OpenStreetMap (`osmdroid`) with zero API keys required, smooth 1-finger panning, a route Focus button, automatic start/end place-name lookup, and standard `.gpx` 1.1 route export via Share Sheet.
+- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) filtered by the active bike, with battery usage and `1080x1350` PNG summary cards.
+- **EV Maintenance, Charging Log & Document Reminders (Service Tab)**: tracks 8 customizable EV components linked to GPS + initial bike odometer, records service logs and charging sessions (`kWh` & cost), and tracks annual STNK tax, 5-year plate renewal, and driver's license (SIM) expiry reminders.
 - **Full Bilingual UI (Indonesian & English)**: switch languages anytime inside **Settings**, including default EV service items and reminders.
-- **Local `.json` Backup & Restore (Android SAF)**: export all GPS routes, odometer, battery specs, charging logs, and service history into a single `.json` file (phone storage or Google Drive) and restore anytime.
+- **Local `.json` Backup & Restore (Android SAF)**: export all garages, GPS routes, odometers, battery specs, charging logs, document dates, and service history into a single `.json` file and restore anytime.
 - **Background GitHub Updater & Offline Release Notes**: checks `binolus/ev-speed` Releases with formatted Markdown changelogs, downloads APKs in the background via Android `DownloadManager` with auto-cleanup, and notifies periodically via `WorkManager`.
 
 ---

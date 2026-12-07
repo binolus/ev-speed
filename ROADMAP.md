@@ -28,8 +28,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Updater & Release Notes Upgrade (`catat-sehat` Pattern):** Clean tap-to-check update row, formatted Markdown release notes renderer, dedicated offline Release Notes screen, `WorkManager` automatic update notifications toggle, and Android `DownloadManager` background downloads with startup APK cleanup.
 - **Complete Bilingual Localization (Including Default EV Service Items):** All 8 default EV service component names, notes, and reminders switch dynamically between Indonesian and English while keeping custom/user-edited items untouched.
 
-## v0.4 (Planned): Multi-Motor Garage, Auto-Pause & Documents
-- **Multi-Motor Garage:** Separate odometers, ride history, battery specs, and service schedules per motorcycle.
-- **Traffic-Light Auto-Pause:** Automatically pause active trip duration when stationary past a configurable threshold.
-- **Document Reminders:** Track annual registration tax (STNK), 5-year plate renewal, and driver's license expiry.
-- **GPX Export:** Export and share standard `.gpx` route files.
+## v0.4 (Completed): Multi-Motor Garage, Auto-Pause & Documents
+- **Remove Riding Mode Selector (`Eco / Normal / Sport`):** Dropped the riding mode picker from the Start-Trip battery `%` dialog because riding style changes continuously within a single trip; replaced with one configurable `Wh/km` baseline per bike.
+- **Multi-Motor Garage:** Separate odometers, ride history, battery specs, charging logs, and service schedules per motorcycle.
+- **Traffic-Light Auto-Pause:** Automatically pause active trip duration when stationary past a configurable threshold (`5s`, `10s`, `15s`, `30s`).
+- **Document Reminders:** Track annual registration tax (STNK), 5-year plate renewal, and driver's license (SIM) expiries with local notifications.
+- **GPX Export:** Export and share standard `.gpx` 1.1 route files.

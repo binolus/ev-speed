@@ -15,5 +15,6 @@ data class ChargingLogEntity(
     val costIdr: Long,
     val durationMinutes: Int,
     val odometerKm: Double,
-    val notes: String = ""
+    val notes: String = "",
+    val bikeId: Long = 1L
 )

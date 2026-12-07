@@ -7,7 +7,7 @@ import com.evspeed.app.BuildConfig
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
-import com.evspeed.app.data.RideMode
+import com.evspeed.app.data.BikeEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -15,7 +15,8 @@ data class BackupSummary(
     val tripCount: Int,
     val serviceItemCount: Int,
     val serviceLogCount: Int,
-    val chargingLogCount: Int
+    val chargingLogCount: Int,
+    val bikeCount: Int
 )
 
 object BackupManager {
@@ -26,6 +27,7 @@ object BackupManager {
             val db = AppDatabase.getInstance(context)
             val settings = AppPreferences.settings.value
 
+            val bikes = db.bikeDao().getAllBikesOnce()
             val trips = db.tripDao().getAllTripsOnce()
             val items = db.serviceDao().getAllItemsOnce()
             val logs = db.serviceDao().getAllLogsOnce()
@@ -40,11 +42,15 @@ object BackupManager {
                 languageCode = settings.language.code,
                 batteryVoltage = settings.batteryVoltage,
                 batteryAh = settings.batteryAh,
-                rideModeCode = settings.rideMode.code,
+                avgWhPerKm = settings.avgWhPerKm,
                 lastSocPct = settings.lastSocPct,
                 electricityTariffIdr = settings.electricityTariffIdr,
                 speedoRefPanelKmh = settings.speedoRefPanelKmh,
                 speedoRefGpsKmh = settings.speedoRefGpsKmh,
+                activeBikeId = settings.activeBikeId,
+                autoPauseEnabled = settings.autoPauseEnabled,
+                autoPauseThresholdSec = settings.autoPauseThresholdSec,
+                bikes = bikes,
                 trips = trips,
                 serviceItems = items,
                 serviceLogs = logs,
@@ -63,7 +69,8 @@ object BackupManager {
                 tripCount = trips.size,
                 serviceItemCount = items.size,
                 serviceLogCount = logs.size,
-                chargingLogCount = chargingLogs.size
+                chargingLogCount = chargingLogs.size,
+                bikeCount = bikes.size
             )
         }
     }
@@ -81,16 +88,37 @@ object BackupManager {
         return withContext(Dispatchers.IO) {
             AppPreferences.init(context)
             val db = AppDatabase.getInstance(context)
+            val bikeDao = db.bikeDao()
             val tripDao = db.tripDao()
             val serviceDao = db.serviceDao()
             val chargingDao = db.chargingDao()
 
+            val effectiveBikes = if (payload.bikes.isNotEmpty()) {
+                payload.bikes
+            } else {
+                listOf(
+                    BikeEntity(
+                        id = 1L,
+                        name = if (payload.languageCode == "en") "Primary EV Bike" else "Motor EV Utama",
+                        baseOdometerKm = payload.baseOdometerKm,
+                        batteryVoltage = payload.batteryVoltage,
+                        batteryAh = payload.batteryAh,
+                        avgWhPerKm = payload.avgWhPerKm,
+                        lastSocPct = payload.lastSocPct,
+                        speedoRefPanelKmh = payload.speedoRefPanelKmh,
+                        speedoRefGpsKmh = payload.speedoRefGpsKmh
+                    )
+                )
+            }
+
             db.withTransaction {
+                bikeDao.clearAllBikes()
                 tripDao.clearAllTrips()
                 serviceDao.clearAllItems()
                 serviceDao.clearAllLogs()
                 chargingDao.clearAllLogs()
 
+                bikeDao.insertBikes(effectiveBikes)
                 if (payload.trips.isNotEmpty()) {
                     tripDao.insertTrips(payload.trips)
                 }
@@ -105,22 +133,29 @@ object BackupManager {
                 }
             }
 
+            val validActiveBikeId = effectiveBikes.firstOrNull { it.id == payload.activeBikeId }?.id
+                ?: effectiveBikes.first().id
+
             AppPreferences.setBaseOdometerKm(payload.baseOdometerKm)
             AppPreferences.setDarkTheme(payload.isDarkTheme)
             AppPreferences.setGithubRepo(payload.githubRepo)
             AppPreferences.setLanguage(AppLanguage.fromCode(payload.languageCode))
             AppPreferences.setBatterySpec(payload.batteryVoltage, payload.batteryAh)
-            AppPreferences.setRideMode(RideMode.fromCode(payload.rideModeCode))
+            AppPreferences.setAvgWhPerKm(payload.avgWhPerKm)
             AppPreferences.setLastSocPct(payload.lastSocPct)
             AppPreferences.setElectricityTariffIdr(payload.electricityTariffIdr)
             AppPreferences.setSpeedoCalibration(payload.speedoRefPanelKmh, payload.speedoRefGpsKmh)
+            AppPreferences.setActiveBikeId(validActiveBikeId)
+            AppPreferences.setAutoPause(payload.autoPauseEnabled, payload.autoPauseThresholdSec)
+            AppPreferences.markBikeSettingsMigrated()
             AppPreferences.markEvItemsSeeded()
 
             BackupSummary(
                 tripCount = payload.trips.size,
                 serviceItemCount = payload.serviceItems.size,
                 serviceLogCount = payload.serviceLogs.size,
-                chargingLogCount = payload.chargingLogs.size
+                chargingLogCount = payload.chargingLogs.size,
+                bikeCount = effectiveBikes.size
             )
         }
     }

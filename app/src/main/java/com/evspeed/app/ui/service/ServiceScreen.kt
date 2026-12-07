@@ -78,23 +78,32 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val serviceDao = remember(db) { db.serviceDao() }
     val chargingDao = remember(db) { db.chargingDao() }
     val tripDao = remember(db) { db.tripDao() }
+    val bikeDao = remember(db) { db.bikeDao() }
     val scope = rememberCoroutineScope()
 
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
-    val gpsMetersNullable by tripDao.observeTotalDistanceMeters().collectAsStateWithLifecycle(initialValue = 0.0)
-    val items by serviceDao.observeAllItems().collectAsStateWithLifecycle(initialValue = emptyList())
-    val logs by serviceDao.observeAllLogs().collectAsStateWithLifecycle(initialValue = emptyList())
-    val chargingLogs by chargingDao.observeAllLogs().collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeBikeId = settings.activeBikeId
+    val activeBike by bikeDao.observeBikeById(activeBikeId).collectAsStateWithLifecycle(initialValue = null)
+    val gpsMetersNullable by tripDao.observeTotalDistanceMetersByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = 0.0)
+    val items by serviceDao.observeItemsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val logs by serviceDao.observeLogsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val chargingLogs by chargingDao.observeLogsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
 
+    val baseOdoKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
+    val batteryCapWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
-    val currentOdoKm = settings.baseOdometerKm + gpsKm
+    val currentOdoKm = baseOdoKm + gpsKm
 
-    LaunchedEffect(settings.evItemsSeeded) {
-        if (!settings.evItemsSeeded) {
+    // Seed 8 default EV items for the primary bike if not yet seeded
+    LaunchedEffect(activeBikeId, settings.evItemsSeeded) {
+        if (activeBikeId == 1L && !settings.evItemsSeeded) {
             withContext(Dispatchers.IO) {
-                if (serviceDao.getAllItemsOnce().isEmpty()) {
+                if (serviceDao.getItemsByBikeOnce(1L).isEmpty()) {
                     serviceDao.insertItems(
-                        ServiceStatusCalculator.defaultEvServiceItems(currentOdometerKm = currentOdoKm)
+                        ServiceStatusCalculator.defaultEvServiceItems(
+                            currentOdometerKm = currentOdoKm,
+                            bikeId = 1L
+                        )
                     )
                 }
                 AppPreferences.markEvItemsSeeded()
@@ -132,11 +141,20 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = strings.serviceTitle,
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.serviceTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary
+                )
+                if (activeBike != null) {
+                    Text(
+                        text = activeBike!!.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                }
+            }
             OutlinedButton(
                 onClick = {
                     if (selectedTab == 2) showAddChargeDialog = true else showAddDialog = true
@@ -185,7 +203,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "${Formatters.formatOdometerKm(settings.baseOdometerKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                        text = "${Formatters.formatOdometerKm(baseOdoKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
@@ -358,11 +376,18 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
     if (showBaseOdoDialog) {
         BaseOdometerDialog(
-            currentBaseKm = settings.baseOdometerKm,
+            currentBaseKm = baseOdoKm,
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
-                AppPreferences.setBaseOdometerKm(newBaseKm)
                 showBaseOdoDialog = false
+                if (activeBikeId == 1L) {
+                    AppPreferences.setBaseOdometerKm(newBaseKm)
+                }
+                activeBike?.let { bike ->
+                    scope.launch(Dispatchers.IO) {
+                        bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                    }
+                }
             }
         )
     }
@@ -386,7 +411,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             intervalDays = intervalDays,
                             lastServiceOdometerKm = lastOdoKm,
                             lastServiceDateMillis = System.currentTimeMillis(),
-                            notes = notes
+                            notes = notes,
+                            bikeId = activeBikeId
                         )
                     )
                 }
@@ -396,17 +422,22 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
     if (showAddChargeDialog) {
         AddChargeDialog(
-            capacityWh = settings.batteryCapacityWh,
+            capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
             currentOdometerKm = currentOdoKm,
             onDismiss = { showAddChargeDialog = false },
             onSave = { startSoc, endSoc, durationMin, tariff, notes ->
                 showAddChargeDialog = false
-                val energyKwh = EvRangeMath.calculateChargeKwh(startSoc, endSoc, settings.batteryCapacityWh)
+                val energyKwh = EvRangeMath.calculateChargeKwh(startSoc, endSoc, batteryCapWh)
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
-                AppPreferences.setLastSocPct(endSoc)
+                if (activeBikeId == 1L) {
+                    AppPreferences.setLastSocPct(endSoc)
+                }
                 AppPreferences.setElectricityTariffIdr(tariff)
                 scope.launch(Dispatchers.IO) {
+                    activeBike?.let { bike ->
+                        bikeDao.updateBike(bike.copy(lastSocPct = endSoc))
+                    }
                     chargingDao.insertLog(
                         ChargingLogEntity(
                             chargedAtMillis = System.currentTimeMillis(),
@@ -417,7 +448,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             costIdr = costIdr,
                             durationMinutes = durationMin,
                             odometerKm = currentOdoKm,
-                            notes = notes
+                            notes = notes,
+                            bikeId = activeBikeId
                         )
                     )
                 }
@@ -470,7 +502,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             serviceDateMillis = now,
                             odometerKm = odoKm,
                             costIdr = costIdr,
-                            notes = notes
+                            notes = notes,
+                            bikeId = activeBikeId
                         )
                     )
                     serviceDao.updateItem(

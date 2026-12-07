@@ -18,18 +18,6 @@ enum class AppLanguage(val code: String) {
     }
 }
 
-enum class RideMode(val code: String, val whPerKm: Double) {
-    ECO("eco", 21.6),
-    NORMAL("normal", 24.0),
-    SPORT("sport", 30.0);
-
-    companion object {
-        fun fromCode(code: String?): RideMode {
-            return entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: NORMAL
-        }
-    }
-}
-
 data class AppSettings(
     val isDarkTheme: Boolean = true,
     val baseOdometerKm: Double = 0.0,
@@ -38,14 +26,18 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.ID,
     val batteryVoltage: Double = 72.0,
     val batteryAh: Double = 48.0,
-    val rideMode: RideMode = RideMode.NORMAL,
+    val avgWhPerKm: Double = 24.0,
     val lastSocPct: Int = 100,
     val electricityTariffIdr: Int = 1699,
     val speedoRefPanelKmh: Float = 0f,
     val speedoRefGpsKmh: Float = 0f,
     val inclinometerZeroDeg: Float = 0f,
     val autoUpdateNotifyEnabled: Boolean = true,
-    val lastNotifiedVersion: String = ""
+    val lastNotifiedVersion: String = "",
+    val activeBikeId: Long = 1L,
+    val autoPauseEnabled: Boolean = true,
+    val autoPauseThresholdSec: Int = 10,
+    val bikeSettingsMigrated: Boolean = false
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)
@@ -64,7 +56,7 @@ object AppPreferences {
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_BATTERY_VOLTAGE = "battery_voltage"
     private const val KEY_BATTERY_AH = "battery_ah"
-    private const val KEY_RIDE_MODE = "ride_mode"
+    private const val KEY_AVG_WH_PER_KM = "avg_wh_per_km"
     private const val KEY_LAST_SOC_PCT = "last_soc_pct"
     private const val KEY_TARIFF_IDR = "electricity_tariff_idr"
     private const val KEY_SPEEDO_PANEL_KMH = "speedo_ref_panel_kmh"
@@ -72,6 +64,10 @@ object AppPreferences {
     private const val KEY_INCLINOMETER_ZERO = "inclinometer_zero_deg"
     private const val KEY_AUTO_UPDATE_NOTIFY = "auto_update_notify_enabled"
     private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
+    private const val KEY_ACTIVE_BIKE_ID = "active_bike_id"
+    private const val KEY_AUTO_PAUSE_ENABLED = "auto_pause_enabled"
+    private const val KEY_AUTO_PAUSE_THRESHOLD_SEC = "auto_pause_threshold_sec"
+    private const val KEY_BIKE_SETTINGS_MIGRATED = "bike_settings_migrated"
 
     private var prefs: SharedPreferences? = null
 
@@ -95,14 +91,19 @@ object AppPreferences {
                 .let { if (it.isFinite() && it > 0.0) it else 72.0 },
             batteryAh = Double.fromBits(sp.getLong(KEY_BATTERY_AH, 48.0.toBits()))
                 .let { if (it.isFinite() && it > 0.0) it else 48.0 },
-            rideMode = RideMode.fromCode(sp.getString(KEY_RIDE_MODE, RideMode.NORMAL.code)),
+            avgWhPerKm = Double.fromBits(sp.getLong(KEY_AVG_WH_PER_KM, 24.0.toBits()))
+                .let { if (it.isFinite() && it > 0.0) it else 24.0 },
             lastSocPct = sp.getInt(KEY_LAST_SOC_PCT, 100).coerceIn(0, 100),
             electricityTariffIdr = sp.getInt(KEY_TARIFF_IDR, 1699).coerceAtLeast(0),
             speedoRefPanelKmh = sp.getFloat(KEY_SPEEDO_PANEL_KMH, 0f).coerceAtLeast(0f),
             speedoRefGpsKmh = sp.getFloat(KEY_SPEEDO_GPS_KMH, 0f).coerceAtLeast(0f),
             inclinometerZeroDeg = sp.getFloat(KEY_INCLINOMETER_ZERO, 0f),
             autoUpdateNotifyEnabled = sp.getBoolean(KEY_AUTO_UPDATE_NOTIFY, true),
-            lastNotifiedVersion = sp.getString(KEY_LAST_NOTIFIED_VERSION, "").orEmpty()
+            lastNotifiedVersion = sp.getString(KEY_LAST_NOTIFIED_VERSION, "").orEmpty(),
+            activeBikeId = sp.getLong(KEY_ACTIVE_BIKE_ID, 1L).coerceAtLeast(1L),
+            autoPauseEnabled = sp.getBoolean(KEY_AUTO_PAUSE_ENABLED, true),
+            autoPauseThresholdSec = sp.getInt(KEY_AUTO_PAUSE_THRESHOLD_SEC, 10).coerceIn(3, 120),
+            bikeSettingsMigrated = sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false)
         )
     }
 
@@ -138,9 +139,10 @@ object AppPreferences {
         _settings.update { it.copy(batteryVoltage = safeV, batteryAh = safeAh) }
     }
 
-    fun setRideMode(mode: RideMode) {
-        prefs?.edit()?.putString(KEY_RIDE_MODE, mode.code)?.apply()
-        _settings.update { it.copy(rideMode = mode) }
+    fun setAvgWhPerKm(whPerKm: Double) {
+        val safe = whPerKm.coerceIn(5.0, 120.0)
+        prefs?.edit()?.putLong(KEY_AVG_WH_PER_KM, safe.toRawBits())?.apply()
+        _settings.update { it.copy(avgWhPerKm = safe) }
     }
 
     fun setLastSocPct(socPct: Int) {
@@ -180,6 +182,28 @@ object AppPreferences {
     fun setLastNotifiedVersion(tag: String) {
         prefs?.edit()?.putString(KEY_LAST_NOTIFIED_VERSION, tag)?.apply()
         _settings.update { it.copy(lastNotifiedVersion = tag) }
+    }
+
+    fun setActiveBikeId(bikeId: Long) {
+        val safe = bikeId.coerceAtLeast(1L)
+        prefs?.edit()?.putLong(KEY_ACTIVE_BIKE_ID, safe)?.apply()
+        _settings.update { it.copy(activeBikeId = safe) }
+    }
+
+    fun setAutoPause(enabled: Boolean, thresholdSec: Int) {
+        val safeThreshold = thresholdSec.coerceIn(3, 120)
+        prefs?.edit()
+            ?.putBoolean(KEY_AUTO_PAUSE_ENABLED, enabled)
+            ?.putInt(KEY_AUTO_PAUSE_THRESHOLD_SEC, safeThreshold)
+            ?.apply()
+        _settings.update {
+            it.copy(autoPauseEnabled = enabled, autoPauseThresholdSec = safeThreshold)
+        }
+    }
+
+    fun markBikeSettingsMigrated() {
+        prefs?.edit()?.putBoolean(KEY_BIKE_SETTINGS_MIGRATED, true)?.apply()
+        _settings.update { it.copy(bikeSettingsMigrated = true) }
     }
 
     fun markEvItemsSeeded() {
