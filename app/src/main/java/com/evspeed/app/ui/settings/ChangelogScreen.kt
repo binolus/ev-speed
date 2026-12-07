@@ -201,6 +201,26 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.0.2",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Separated Profile & Settings",
+                        "Split Rider Identity, Motorcycle Garage, Active Bike Specs, and Document Reminders into the main Profile tab, while moving Preferences, HUD/Alert toggles, JSON Backup, and App Updates into a dedicated Settings screen accessible from the top-right gear icon."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Circular Photo Crop & Pan/Zoom",
+                        "Added an interactive circular frame cropper with drag and zoom controls before saving your rider profile photo."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Notification Access Button & Onboarding Cleanup",
+                        "Prevented button text clipping on Grant Notification Access, replaced the cramped inline photo Remove text with a trash icon button, and removed the technical Wh/km input from First-Run Setup."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.0.1",
                 items = listOf(
                     ChangelogEntry(
@@ -344,6 +364,26 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.0.2",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Pemisahan Halaman Profil & Pengaturan",
+                    "Memisahkan Profil Pengendara, Garasi Multi-Motor, Spesifikasi Motor Aktif, dan Pengingat Dokumen di tab Profil, serta memindahkan Tampilan, Bahasa, HUD, Backup JSON, dan Pembaruan ke halaman Pengaturan lewat ikon gerigi di kanan atas."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Crop Foto Lingkaran (Geser & Zoom)",
+                    "Pengguna kini bisa menggeser dan memperbesar foto profil di dalam bingkai lingkaran sebelum menyimpannya."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Perapian Tombol Akses Notifikasi & Setup Awal",
+                    "Memperbaiki teks tombol Buka Akses Notifikasi agar tidak terpotong, mengganti teks Hapus Foto dengan ikon tempat sampah yang rapi, dan menyederhanakan setup awal tanpa input manual Wh/km."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.0.1",
             items = listOf(

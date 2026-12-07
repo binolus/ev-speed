@@ -2,6 +2,7 @@ package com.evspeed.app.ui.onboarding
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -16,10 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,11 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.media.AvatarCropDialog
 import com.evspeed.app.media.AvatarStorage
 import com.evspeed.app.media.LocalAvatarImage
 import com.evspeed.app.navigation.NavigationNotificationListener
@@ -74,8 +82,8 @@ fun FirstRunOnboardingDialog(
 
     var voltageText by remember { mutableStateOf(initSettings.batteryVoltage.toString()) }
     var ahText by remember { mutableStateOf(initSettings.batteryAh.toString()) }
-    var whKmText by remember { mutableStateOf(initSettings.avgWhPerKm.toString()) }
     var odoText by remember { mutableStateOf(initSettings.baseOdometerKm.toString()) }
+    var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var locationGranted by remember {
         mutableStateOf(
@@ -93,7 +101,6 @@ fun FirstRunOnboardingDialog(
             bikeName = loaded.name
             voltageText = loaded.batteryVoltage.toString()
             ahText = loaded.batteryAh.toString()
-            whKmText = loaded.avgWhPerKm.toString()
             odoText = loaded.baseOdometerKm.toString()
         } else {
             bikeName = "Motor EV Utama"
@@ -105,17 +112,47 @@ fun FirstRunOnboardingDialog(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val saved = AvatarStorage.savePickedImage(
+                val bmp = AvatarStorage.loadPreviewBitmap(
                     context = context,
-                    sourceUri = uri,
-                    prefix = "rider",
-                    previousPath = riderPhotoPath
+                    sourceUri = uri
                 )
-                if (saved != null) {
-                    riderPhotoPath = saved
+                if (bmp != null) {
+                    pendingCropBitmap?.recycle()
+                    pendingCropBitmap = bmp
                 }
             }
         }
+    }
+
+    pendingCropBitmap?.let { bmp ->
+        AvatarCropDialog(
+            bitmap = bmp,
+            onDismiss = {
+                pendingCropBitmap = null
+                bmp.recycle()
+            },
+            onConfirm = { zoom, panXRatio, panYRatio ->
+                pendingCropBitmap = null
+                scope.launch {
+                    try {
+                        val saved = AvatarStorage.saveCroppedImage(
+                            context = context,
+                            sourceBitmap = bmp,
+                            zoom = zoom,
+                            panXRatio = panXRatio,
+                            panYRatio = panYRatio,
+                            prefix = "rider",
+                            previousPath = riderPhotoPath
+                        )
+                        if (saved != null) {
+                            riderPhotoPath = saved
+                        }
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+            }
+        )
     }
 
     val locationLauncher = rememberLauncherForActivityResult(
@@ -168,23 +205,28 @@ fun FirstRunOnboardingDialog(
                                 backgroundColor = palette.accent,
                                 textColor = Color.White
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = { riderPhotoLauncher.launch("image/*") },
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(strings.pickPhotoAction)
-                                    }
-                                    if (!riderPhotoPath.isNullOrBlank()) {
-                                        TextButton(
-                                            onClick = {
-                                                AvatarStorage.deletePhoto(riderPhotoPath)
-                                                riderPhotoPath = null
-                                            }
-                                        ) {
-                                            Text(strings.removePhotoAction, color = palette.danger)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { riderPhotoLauncher.launch("image/*") },
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(strings.pickPhotoAction)
+                                }
+                                if (!riderPhotoPath.isNullOrBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            AvatarStorage.deletePhoto(riderPhotoPath)
+                                            riderPhotoPath = null
                                         }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = strings.removePhotoAction,
+                                            tint = palette.danger
+                                        )
                                     }
                                 }
                             }
@@ -228,14 +270,6 @@ fun FirstRunOnboardingDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(
-                            value = whKmText,
-                            onValueChange = { whKmText = it },
-                            label = { Text(strings.avgWhPerKmLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         OutlinedTextField(
                             value = odoText,
                             onValueChange = { odoText = it },
@@ -284,11 +318,15 @@ fun FirstRunOnboardingDialog(
                         OutlinedButton(
                             onClick = { NavigationNotificationListener.openSettings(context) },
                             shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 44.dp)
                         ) {
                             Text(
-                                if (listenerReady) strings.gmapsPermissionGranted
-                                else strings.grantNotificationAccess
+                                text = if (listenerReady) strings.gmapsPermissionGranted
+                                else strings.grantNotificationAccess,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
                             )
                         }
                     }
@@ -315,7 +353,7 @@ fun FirstRunOnboardingDialog(
                             val cleanBike = bikeName.trim().ifEmpty { "Motor EV Utama" }
                             val v = voltageText.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: 72.0
                             val ah = ahText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: 48.0
-                            val whKm = whKmText.replace(',', '.').toDoubleOrNull()?.coerceIn(5.0, 120.0) ?: 24.0
+                            val whKm = activeBike?.avgWhPerKm ?: initSettings.avgWhPerKm.takeIf { it in 5.0..120.0 } ?: 24.0
                             val odo = odoText.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
 
                             AppPreferences.setRiderName(cleanRider)

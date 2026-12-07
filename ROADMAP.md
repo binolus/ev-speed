@@ -54,8 +54,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 
 ---
 
-## v1.0.2 (Planned): Onboarding & Profile UX Polish
+## v1.0.2 (Completed): Onboarding & Profile/Settings UX Polish
+- **Profile & Settings Split:** Separated Rider Identity, Motorcycle Garage, Active Bike Specs, and Documents & Tax onto the `Profile` tab, with a top-right gear icon opening a dedicated `Settings` screen for Appearance, Language, HUD/Alerts, Backup/Restore, and Updater.
 - **Circular Photo Crop & Pan/Zoom Picker:** Let users drag and zoom their chosen rider photo inside a circular frame before saving.
-- **Fix Clipped "Grant Notification Access" Button Text:** Prevent text clipping on the Notification Access button in Settings and Onboarding (`maxLines`/proper button sizing/full-width layout).
-- **Clean Onboarding Photo Remove Control:** Replace the cramped/awkward inline `Remove` text button next to `Choose Photo` in First-Run Setup with a clean icon or stacked layout.
-- **Remove Manual `Wh/km` Input from Onboarding:** Drop the technical `Avg consumption (Wh/km)` field from First-Run Setup; default automatically to `24 Wh/km` (or derive from an optional full-charge range estimate) and let post-trip Auto-Calibration refine it from real trips.
+- **Fix Clipped "Grant Notification Access" Button Text:** Prevent text clipping on the Notification Access button in Settings and Onboarding (`maxLines = 2`, centered, full-width layout).
+- **Clean Onboarding Photo Remove Control:** Replace the cramped inline `Remove` text button next to `Choose Photo` with a crisp `Icons.Default.Delete` icon button.
+- **Remove Manual `Wh/km` Input from Onboarding:** Drop the technical `Avg consumption (Wh/km)` field from First-Run Setup; preserve existing or default `24.0 Wh/km` and let post-trip Auto-Calibration refine it from real trips.

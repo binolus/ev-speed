@@ -23,7 +23,7 @@ import com.evspeed.app.ui.onboarding.FirstRunOnboardingDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,6 +57,7 @@ import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.i18n.stringsFor
 import com.evspeed.app.ui.service.ServiceScreen
 import com.evspeed.app.ui.settings.ChangelogScreen
+import com.evspeed.app.ui.settings.ProfileScreen
 import com.evspeed.app.ui.settings.SettingsScreen
 import com.evspeed.app.ui.theme.EvSpeedTheme
 import com.evspeed.app.ui.theme.EvTheme
@@ -65,6 +66,7 @@ private object Routes {
     const val COCKPIT = "cockpit"
     const val HISTORY = "history"
     const val SERVICE = "service"
+    const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val CHANGELOG = "changelog"
     const val DETAIL = "detail/{tripId}"
@@ -143,7 +145,7 @@ private fun EvSpeedRoot() {
         NavTab(Routes.COCKPIT, strings.navCockpit, Icons.Default.Speed),
         NavTab(Routes.HISTORY, strings.navHistory, Icons.AutoMirrored.Filled.List),
         NavTab(Routes.SERVICE, strings.navService, Icons.Default.Build),
-        NavTab(Routes.SETTINGS, strings.navSettings, Icons.Default.Settings)
+        NavTab(Routes.PROFILE, strings.navSettings, Icons.Default.Person)
     )
     val showTopLevelNav = tabs.any { it.route == currentRoute }
 
@@ -243,8 +245,16 @@ private fun EvSpeedRoot() {
                     composable(Routes.SERVICE) {
                         ServiceScreen()
                     }
+                    composable(Routes.PROFILE) {
+                        ProfileScreen(
+                            onOpenSettings = {
+                                navController.navigate(Routes.SETTINGS)
+                            }
+                        )
+                    }
                     composable(Routes.SETTINGS) {
                         SettingsScreen(
+                            onBack = { navController.popBackStack() },
                             onOpenChangelog = {
                                 navController.navigate(Routes.CHANGELOG)
                             }
