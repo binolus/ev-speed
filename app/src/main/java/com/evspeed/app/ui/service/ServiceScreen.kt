@@ -206,7 +206,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "${Formatters.formatOdometerKm(baseOdoKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                        text = "GPS ${Formatters.formatOdometerKm(gpsKm)} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
@@ -425,7 +425,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
     if (showBaseOdoDialog) {
         BaseOdometerDialog(
-            currentBaseKm = baseOdoKm,
+            currentTotalKm = currentOdoKm,
+            recordedGpsKm = gpsKm,
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
                 showBaseOdoDialog = false
@@ -959,23 +960,28 @@ private fun EmptyServiceBlock(
 
 @Composable
 fun BaseOdometerDialog(
-    currentBaseKm: Double,
+    currentTotalKm: Double,
+    recordedGpsKm: Double,
     onDismiss: () -> Unit,
-    onSave: (Double) -> Unit
+    onSave: (Double) -> Unit,
+    titleOverride: String? = null,
+    bodyOverride: String? = null
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var input by remember { mutableStateOf(Formatters.formatOdometerKm(currentBaseKm)) }
+    var input by remember(currentTotalKm) {
+        mutableStateOf(Formatters.formatOdometerKm(currentTotalKm))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text(strings.baseOdoTitle) },
+        title = { Text(titleOverride ?: strings.baseOdoTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = strings.baseOdoBody,
+                    text = bodyOverride ?: strings.baseOdoBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -991,8 +997,13 @@ fun BaseOdometerDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val parsed = input.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                    onSave(parsed)
+                    val parsedTotal = input.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
+                        ?: currentTotalKm.coerceAtLeast(0.0)
+                    val computedBase = EvRangeMath.computeBaseOdometerFromTotal(
+                        enteredTotalKm = parsedTotal,
+                        recordedGpsKm = recordedGpsKm
+                    )
+                    onSave(computedBase)
                 }
             ) {
                 Text(strings.saveAction, color = palette.accent)

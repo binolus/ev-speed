@@ -36,9 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -48,19 +53,26 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.cockpit.CockpitScreen
 import com.evspeed.app.ui.detail.TripDetailScreen
 import com.evspeed.app.ui.history.HistoryScreen
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.i18n.stringsFor
+import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.service.ServiceScreen
 import com.evspeed.app.ui.settings.ChangelogScreen
 import com.evspeed.app.ui.settings.ProfileScreen
 import com.evspeed.app.ui.settings.SettingsScreen
 import com.evspeed.app.ui.theme.EvSpeedTheme
 import com.evspeed.app.ui.theme.EvTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object Routes {
     const val COCKPIT = "cockpit"
@@ -118,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun EvSpeedRoot() {
+    val context = LocalContext.current
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
@@ -126,13 +139,49 @@ private fun EvSpeedRoot() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val bikeDao = remember(db) { db.bikeDao() }
+    val tripDao = remember(db) { db.tripDao() }
+    val scope = rememberCoroutineScope()
+    var pendingOdoSync by remember { mutableStateOf<Triple<BikeEntity, Double, Double>?>(null) }
 
     LaunchedEffect(Unit) {
         TrackingRepository.savedTripEvents.collect { savedTripId ->
             navController.navigate(Routes.detail(savedTripId)) {
                 launchSingleTop = true
             }
+            val syncData = withContext(Dispatchers.IO) {
+                val targetBikeId = AppPreferences.settings.value.activeBikeId
+                val bike = bikeDao.getBikeByIdOnce(targetBikeId)
+                    ?: bikeDao.getAllBikesOnce().firstOrNull()
+                if (bike != null) {
+                    val gpsKm = (tripDao.observeTotalDistanceMetersByBike(bike.id).first() ?: 0.0) / 1000.0
+                    Triple(bike, bike.baseOdometerKm + gpsKm, gpsKm)
+                } else {
+                    null
+                }
+            }
+            if (syncData != null) {
+                pendingOdoSync = syncData
+            }
         }
+    }
+
+    pendingOdoSync?.let { (bike, currentTotalKm, gpsKm) ->
+        BaseOdometerDialog(
+            currentTotalKm = currentTotalKm,
+            recordedGpsKm = gpsKm,
+            titleOverride = strings.postTripOdoSyncTitle,
+            bodyOverride = strings.postTripOdoSyncBody,
+            onDismiss = { pendingOdoSync = null },
+            onSave = { newBaseKm ->
+                pendingOdoSync = null
+                if (bike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+                scope.launch(Dispatchers.IO) {
+                    bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                }
+            }
+        )
     }
 
     if (!settings.onboardingCompleted) {

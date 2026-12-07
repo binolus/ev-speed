@@ -65,4 +65,19 @@ class EvRangeMathTest {
         assertEquals(50L, savings.evCostPerKmIdr)
         assertEquals(222L, savings.petrolCostPerKmIdr)
     }
+
+    @Test
+    fun `computes base odometer from entered total odometer and recorded GPS km`() {
+        val synced = EvRangeMath.computeBaseOdometerFromTotal(
+            enteredTotalKm = 1450.5,
+            recordedGpsKm = 120.5
+        )
+        assertEquals(1330.0, synced, 0.001)
+        assertEquals(1450.5, synced + 120.5, 0.001)
+
+        // Clamped non-negative when entered total is less than GPS km
+        assertEquals(0.0, EvRangeMath.computeBaseOdometerFromTotal(50.0, 80.0), 0.001)
+        // Negative recorded GPS treated as 0
+        assertEquals(100.0, EvRangeMath.computeBaseOdometerFromTotal(100.0, -5.0), 0.001)
+    }
 }

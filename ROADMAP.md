@@ -60,3 +60,11 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Fix Clipped "Grant Notification Access" Button Text:** Prevent text clipping on the Notification Access button in Settings and Onboarding (`maxLines = 2`, centered, full-width layout).
 - **Clean Onboarding Photo Remove Control:** Replace the cramped inline `Remove` text button next to `Choose Photo` with a crisp `Icons.Default.Delete` icon button.
 - **Remove Manual `Wh/km` Input from Onboarding:** Drop the technical `Avg consumption (Wh/km)` field from First-Run Setup; preserve existing or default `24.0 Wh/km` and let post-trip Auto-Calibration refine it from real trips.
+
+---
+
+## v1.0.3 (Completed): Odometer Sync, Cockpit Duration & Landscape Fix
+- **Post-Trip Odometer Sync Confirmation:** After finishing a trip, prompt the user to confirm or enter their motorcycle's current panel odometer reading so phone and motorcycle odometers stay synchronized.
+- **Direct Total Odometer Input:** Change the odometer setting input so users enter their bike's current total odometer directly instead of manually entering a base odometer before GPS additions (`baseOdometerKm = enteredTotalOdometer - recordedGpsKm`).
+- **Trip Duration on Main Cockpit Screen:** Display live trip duration on the main Cockpit screen (Portrait and Landscape) alongside trip distance.
+- **Fix Landscape Speedometer Calibration Text Clipping:** Resolve vertical clipping of `"Bike speedo ... (+X%)"` in `CockpitScreen.kt` landscape mode (where `fontSize = 144.sp` inside `Box(weight(1f))` exceeds available height on compact landscape screens), using responsive `fontSize` (via `BoxWithConstraints` / `screenHeightDp`, e.g. `108.sp`-`120.sp`) and `PlatformTextStyle(includeFontPadding = false)`.

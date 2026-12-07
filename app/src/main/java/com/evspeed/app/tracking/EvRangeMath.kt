@@ -114,4 +114,14 @@ object EvRangeMath {
             petrolCostPerKmIdr = petrolPerKm.roundToLong()
         )
     }
+
+    /**
+     * Computes stored base odometer from the user's directly entered total panel odometer
+     * and the bike's recorded GPS trip distance (`base = total - gps`, clamped >= 0).
+     */
+    fun computeBaseOdometerFromTotal(enteredTotalKm: Double, recordedGpsKm: Double): Double {
+        if (!enteredTotalKm.isFinite()) return 0.0
+        val safeGps = if (recordedGpsKm.isFinite() && recordedGpsKm > 0.0) recordedGpsKm else 0.0
+        return (enteredTotalKm - safeGps).coerceAtLeast(0.0)
+    }
 }

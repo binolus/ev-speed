@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -339,15 +341,19 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 ) {
                     headerBlock()
 
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
+                        val hasCalib = panelEstimateKmh != null && deviationPct != null
+                        val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 56f else 32f) * 0.85f)
+                            .coerceIn(64f, 116f)
+                            .sp
                         HeroSpeedReadout(
                             speedKmh = state.currentSpeedKmh,
-                            fontSize = 116.sp,
+                            fontSize = responsiveSpeedSize,
                             isOverSpeed = isOverSpeed,
                             panelEstimateKmh = panelEstimateKmh,
                             deviationPct = deviationPct
@@ -356,6 +362,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
                     TripAndBatteryFooter(
                         distanceMeters = state.distanceMeters,
+                        elapsedMillis = state.elapsedMillis,
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
                         isLowBattery = isLowBattery
@@ -408,15 +415,19 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     ErrorBanner(message = state.errorMessage.orEmpty())
                 }
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val hasCalib = panelEstimateKmh != null && deviationPct != null
+                    val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 58f else 34f) * 0.85f)
+                        .coerceIn(68f, 128f)
+                        .sp
                     HeroSpeedReadout(
                         speedKmh = state.currentSpeedKmh,
-                        fontSize = 144.sp,
+                        fontSize = responsiveSpeedSize,
                         isOverSpeed = isOverSpeed,
                         panelEstimateKmh = panelEstimateKmh,
                         deviationPct = deviationPct
@@ -430,6 +441,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 ) {
                     TripAndBatteryFooter(
                         distanceMeters = state.distanceMeters,
+                        elapsedMillis = state.elapsedMillis,
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
                         isLowBattery = isLowBattery,
@@ -508,6 +520,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
                         TripAndBatteryFooter(
                             distanceMeters = state.distanceMeters,
+                            elapsedMillis = state.elapsedMillis,
                             displayedSocPct = displayedSocPct,
                             remainingRangeKm = remainingRangeKm,
                             isLowBattery = isLowBattery
@@ -533,6 +546,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
                 TripAndBatteryFooter(
                     distanceMeters = state.distanceMeters,
+                    elapsedMillis = state.elapsedMillis,
                     displayedSocPct = displayedSocPct,
                     remainingRangeKm = remainingRangeKm,
                     isLowBattery = isLowBattery
@@ -708,7 +722,8 @@ private fun HeroSpeedReadout(
             text = Formatters.formatSpeedInt(speedKmh),
             style = TabularHeroStyle.copy(
                 fontSize = fontSize,
-                lineHeight = fontSize
+                lineHeight = fontSize,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
             color = if (isOverSpeed) palette.danger else palette.textPrimary,
             maxLines = 1
@@ -716,7 +731,8 @@ private fun HeroSpeedReadout(
         Text(
             text = strings.speedUnit,
             style = MaterialTheme.typography.titleMedium,
-            color = palette.textSecondary
+            color = palette.textSecondary,
+            maxLines = 1
         )
         if (panelEstimateKmh != null && deviationPct != null) {
             val sign = if (deviationPct >= 0f) "+" else ""
@@ -724,6 +740,7 @@ private fun HeroSpeedReadout(
                 text = "${strings.panelSpeedApproxPrefix} ${Formatters.formatSpeedInt(panelEstimateKmh)} ${strings.speedUnit} ($sign${deviationPct.roundToInt()}%)",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary,
+                maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -934,6 +951,7 @@ private fun ManeuverArrowCanvas(
 @Composable
 private fun TripAndBatteryFooter(
     distanceMeters: Double,
+    elapsedMillis: Long,
     displayedSocPct: Int,
     remainingRangeKm: Double,
     isLowBattery: Boolean,
@@ -950,12 +968,13 @@ private fun TripAndBatteryFooter(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = strings.tripLabel.uppercase(),
@@ -974,12 +993,28 @@ private fun TripAndBatteryFooter(
                     color = palette.textSecondary,
                     modifier = Modifier.padding(bottom = 2.dp)
                 )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+                Text(
+                    text = Formatters.formatDuration(elapsedMillis),
+                    style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                    color = if (elapsedMillis > 0L) palette.textPrimary else palette.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
             }
 
             Text(
                 text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = palette.accent
+                color = palette.accent,
+                maxLines = 1,
+                softWrap = false
             )
         }
 

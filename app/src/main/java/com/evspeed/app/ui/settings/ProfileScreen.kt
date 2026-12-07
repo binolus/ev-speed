@@ -465,7 +465,7 @@ fun ProfileScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km (${Formatters.formatOdometerKm(baseOdoKm)} + GPS ${Formatters.formatOdometerKm(gpsKm)} km)",
+                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km · GPS ${Formatters.formatOdometerKm(gpsKm)} km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
@@ -578,7 +578,8 @@ fun ProfileScreen(
 
     if (showBaseOdoDialog) {
         BaseOdometerDialog(
-            currentBaseKm = baseOdoKm,
+            currentTotalKm = totalOdoKm,
+            recordedGpsKm = gpsKm,
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
                 showBaseOdoDialog = false
@@ -688,11 +689,20 @@ fun ProfileScreen(
             initialVoltage = editing.batteryVoltage,
             initialAh = editing.batteryAh,
             initialAvgWhPerKm = editing.avgWhPerKm,
-            initialBaseOdoKm = editing.baseOdometerKm,
+            initialBaseOdoKm = if (editing.id == activeBikeId) editing.baseOdometerKm + gpsKm else editing.baseOdometerKm,
             onDismiss = { bikeToEdit = null },
             onSave = { name, plate, volt, ah, whPerKm, odo ->
                 bikeToEdit = null
+                val storedBaseOdo = if (editing.id == activeBikeId) {
+                    EvRangeMath.computeBaseOdometerFromTotal(
+                        enteredTotalKm = odo,
+                        recordedGpsKm = gpsKm
+                    )
+                } else {
+                    odo
+                }
                 scope.launch(Dispatchers.IO) {
+                    if (editing.id == 1L) AppPreferences.setBaseOdometerKm(storedBaseOdo)
                     bikeDao.updateBike(
                         editing.copy(
                             name = name,
@@ -700,7 +710,7 @@ fun ProfileScreen(
                             batteryVoltage = volt,
                             batteryAh = ah,
                             avgWhPerKm = whPerKm,
-                            baseOdometerKm = odo
+                            baseOdometerKm = storedBaseOdo
                         )
                     )
                 }

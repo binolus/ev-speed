@@ -201,6 +201,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.0.3",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Post-Trip Odometer Sync Confirmation",
+                        "Prompts you to confirm or update your motorcycle's current panel odometer after finishing a trip so phone and bike readings stay in sync."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Direct Total Odometer Input",
+                        "Odometer editing in Service and Profile now accepts your bike's current total odometer reading directly and calculates GPS offsets automatically."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Live Trip Duration in Cockpit",
+                        "Displays real-time trip duration alongside trip distance on the main Cockpit screen in both Portrait and Landscape modes."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Landscape Speedometer Calibration Clipping",
+                        "Added responsive hero speed sizing and trimmed vertical font padding so the calibrated panel speed text fits cleanly in landscape orientation."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.0.2",
                 items = listOf(
                     ChangelogEntry(
@@ -364,6 +389,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.0.3",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Konfirmasi Sync Odometer Selesai Trip",
+                    "Setelah trip selesai, aplikasi menanyakan total odometer panel motor saat ini agar odometer HP dan motor tetap sinkron."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Input Langsung Total Odometer",
+                    "Pengaturan odometer di tab Servis dan Profil kini langsung menerima angka total odometer panel motor dan menghitung offset GPS secara otomatis."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Durasi Perjalanan di Layar Utama",
+                    "Menampilkan durasi trip secara real-time di sebelah jarak TRIP pada layar Cockpit Portrait maupun Landscape."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Perbaikan Clipping Kalibrasi Landscape",
+                    "Ukuran angka speedometer di mode landscape kini menyesuaikan tinggi layar tanpa font padding berlebih agar teks kalibrasi panel tidak terpotong."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.0.2",
             items = listOf(
