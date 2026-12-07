@@ -192,7 +192,8 @@
 
   const root = document.documentElement;
   const themeToggle = document.getElementById("theme-toggle");
-  const langToggle = document.getElementById("lang-toggle");
+  const langIdBtn = document.getElementById("lang-id-btn");
+  const langEnBtn = document.getElementById("lang-en-btn");
   const menuToggle = document.getElementById("menu-toggle");
   const mobileNav = document.getElementById("mobile-nav");
 
@@ -253,9 +254,11 @@
         el.textContent = dict[key];
       }
     });
-    if (langToggle) {
-      langToggle.textContent = currentLang === "id" ? "ID / en" : "id / EN";
-    }
+    document.title = currentLang === "en"
+      ? "EV Speed: Offline GPS Speedometer & Logbook for Electric Motorcycles"
+      : "EV Speed: Spedometer GPS & Catatan Harian Motor Listrik";
+    if (langIdBtn) langIdBtn.setAttribute("aria-pressed", String(currentLang === "id"));
+    if (langEnBtn) langEnBtn.setAttribute("aria-pressed", String(currentLang === "en"));
     try {
       localStorage.setItem(LANG_KEY, currentLang);
     } catch (_) {
@@ -275,9 +278,14 @@
   }
   applyLanguage(initialLang);
 
-  if (langToggle) {
-    langToggle.addEventListener("click", function () {
-      applyLanguage(currentLang === "id" ? "en" : "id");
+  if (langIdBtn) {
+    langIdBtn.addEventListener("click", function () {
+      applyLanguage("id");
+    });
+  }
+  if (langEnBtn) {
+    langEnBtn.addEventListener("click", function () {
+      applyLanguage("en");
     });
   }
 

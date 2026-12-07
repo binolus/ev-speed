@@ -9,7 +9,7 @@
   <meta property="og:description" content="Spedometer GPS, arah belokan Google Maps langsung di kokpit, pengingat servis EV, dan garasi multi-motor. 100% offline dan gratis." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <a class="skip-link" href="#main-content" data-i18n="skip">Langsung ke isi utama</a>
@@ -30,12 +30,10 @@
       </nav>
 
       <div class="header-actions">
-        <button
-          id="lang-toggle"
-          type="button"
-          class="btn btn-secondary btn-sm tnum"
-          aria-label="Ganti bahasa Indonesia atau English"
-        >ID / EN</button>
+        <div class="segmented" role="group" aria-label="Pilih bahasa">
+          <button id="lang-id-btn" type="button" aria-pressed="true">ID</button>
+          <button id="lang-en-btn" type="button" aria-pressed="false">EN</button>
+        </div>
 
         <button
           id="theme-toggle"
@@ -406,6 +404,6 @@
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
