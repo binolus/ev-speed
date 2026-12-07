@@ -39,7 +39,7 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 
 ## v1.0.0 (Completed): Production Cockpit, Profile Photos & Live Navigation HUD
 - **Rider & Motorcycle Profile with Photo (`catat-sehat` Pattern):** Local gallery photo picker (compressed to `512px` JPEG in app storage with change/remove actions) for rider and per-bike avatars, shown across Profile, Garage, Cockpit, and First-Run Setup.
-- **Yadea GT80-Style Portrait (`40:60`) & Landscape (`58:42`) Cockpit HUD:** Focused instrument layout featuring giant speedometer numerals, 10-segment battery indicator, and trip strip; automatically centers the giant speedometer full-screen when Google Maps HUD is disabled.
+- **Portrait (`40:60`) & Landscape (`58:42`) Handlebar Cockpit HUD:** Focused instrument layout featuring giant speedometer numerals, 10-segment battery indicator, and trip strip; automatically centers the giant speedometer full-screen when Google Maps HUD is disabled.
 - **Live Google Maps Turn-by-Turn HUD:** Optional Android `NotificationListenerService` integration (strictly scoped to `com.google.android.apps.maps`) that displays live maneuver arrow icons, distance to next turn, street name, and ETA inside the EV Speed Cockpit while Google Maps navigates in the background.
 - **Auto-Calibrate `Wh/km` Baseline:** Compute real-world `Wh/km` on Trip Detail from starting/ending battery `%` and offer a 1-tap baseline update per motorcycle.
 - **Audio & Haptic Alerts:** Configurable tone/vibration warnings for speed limit thresholds (`60`/`70`/`80`/`90 km/h`) and low battery `%` (`15%`/`20%`/`25%`).
@@ -51,3 +51,11 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Quick Settings Tile:** Start or stop trip recording directly from the Android Quick Settings panel.
 - **First-Run Onboarding Setup:** Guided 3-step setup (rider name/photo & bike name/photo, battery `V/Ah` & initial odometer, location & Notification Access).
 - **Periodic Backup Reminder:** Weekly `WorkManager` check notifying when over 30 days have elapsed since the last `.json` backup.
+
+---
+
+## v1.0.2 (Planned): Onboarding & Profile UX Polish
+- **Circular Photo Crop & Pan/Zoom Picker:** Let users drag and zoom their chosen rider photo inside a circular frame before saving.
+- **Fix Clipped "Grant Notification Access" Button Text:** Prevent text clipping on the Notification Access button in Settings and Onboarding (`maxLines`/proper button sizing/full-width layout).
+- **Clean Onboarding Photo Remove Control:** Replace the cramped/awkward inline `Remove` text button next to `Choose Photo` in First-Run Setup with a clean icon or stacked layout.
+- **Remove Manual `Wh/km` Input from Onboarding:** Drop the technical `Avg consumption (Wh/km)` field from First-Run Setup; default automatically to `24 Wh/km` (or derive from an optional full-charge range estimate) and let post-trip Auto-Calibration refine it from real trips.

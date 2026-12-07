@@ -29,7 +29,7 @@
 
 ## Key Features
 
-- **Yadea GT80-Style Portrait & Landscape HUD + Live Google Maps Turn-by-Turn**: clean Portrait (`40:60`) and Landscape (`58:42`) handlebar layouts with a 10-segment battery indicator, optional Android `NotificationListenerService` Google Maps maneuver arrows + distance + ETA, or a centered full-screen speedometer when navigation HUD is disabled.
+- **Portrait & Landscape Handlebar HUD + Live Google Maps Turn-by-Turn**: clean Portrait (`40:60`) and Landscape (`58:42`) handlebar layouts with a 10-segment battery indicator, optional Android `NotificationListenerService` Google Maps maneuver arrows + distance + ETA, or a centered full-screen speedometer when navigation HUD is disabled.
 - **Audio/Haptic Speed & Low-Battery Alerts + Smart Auto-Dim**: configurable tone/vibration alerts for speed limits and low battery `%`, plus automatic screen dimming while paused at traffic lights.
 - **Tesla-Inspired Dual Theme**: defaults to **Carbon Dark** (`#171A20`) for night riding with an instant switch to **Tesla White** (`#FFFFFF`) for bright daylight, paired with a single Electric Blue (`#3E6AE1`) accent.
 - **Multi-Motor Garage with Rider & Bike Profile Photos**: manage multiple electric motorcycles with local rider/bike avatar photos, first-run onboarding setup, separate odometers, battery specs (`V`, `Ah`, `Wh/km`), ride histories, charging logs (with GPS pins), service schedules, and speedo calibrations.
@@ -93,7 +93,7 @@ Built natively with **Kotlin + Jetpack Compose**, Room Database, Google Play Ser
 ## Design & Roadmap
 
 - Visual design specification (Tesla Dual-Mode): [DESIGN.md](DESIGN.md)
-- Feature roadmap (`v0.1` through `v1.0.0` Yadea GT80 HUD, Google Maps live turn-by-turn, rider/bike photos, EV analytics & alerts): [ROADMAP.md](ROADMAP.md)
+- Feature roadmap (`v0.1` through `v1.0.1` handlebar HUD, Google Maps live turn-by-turn, rider profile photos, EV analytics & alerts): [ROADMAP.md](ROADMAP.md)
 
 ## License
 

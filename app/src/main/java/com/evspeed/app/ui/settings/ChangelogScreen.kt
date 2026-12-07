@@ -225,7 +225,7 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
                 items = listOf(
                     ChangelogEntry(
                         ChangelogBadgeType.NEW,
-                        "Yadea GT80-Style Cockpit & Landscape HUD",
+                        "Portrait & Landscape Handlebar HUD",
                         "Clean Portrait (40:60 Nav top / Speedo bottom) and Landscape (58:42) handlebar layouts with 10-segment battery indicator, plus centered full-screen speedometer when GMaps HUD is off."
                     ),
                     ChangelogEntry(
@@ -369,7 +369,7 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
             items = listOf(
                 ChangelogEntry(
                     ChangelogBadgeType.NEW,
-                    "Cockpit HUD Portrait 40:60 & Landscape Ala Yadea GT80",
+                    "Kokpit HUD Portrait 40:60 & Landscape Stang",
                     "Layout Kokpit bersih dengan bar baterai 10 segmen, mode Landscape stang dengan rel ikon kiri, dan speedo penuh di tengah saat GMaps HUD mati."
                 ),
                 ChangelogEntry(
