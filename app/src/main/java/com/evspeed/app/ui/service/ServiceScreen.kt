@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -65,6 +67,7 @@ import com.evspeed.app.ui.i18n.DefaultServiceLocalization
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,6 +125,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     var itemToLog by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToDelete by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var logToDelete by remember { mutableStateOf<ServiceLogEntity?>(null) }
+    var chargeToEdit by remember { mutableStateOf<ChargingLogEntity?>(null) }
     var chargeToDelete by remember { mutableStateOf<ChargingLogEntity?>(null) }
 
     val evaluatedItems = remember(items, currentOdoKm) {
@@ -390,6 +394,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         items(chargingLogs, key = { it.id }) { charge ->
                             ChargingLogRow(
                                 charge = charge,
+                                onEdit = { chargeToEdit = charge },
                                 onDelete = { chargeToDelete = charge }
                             )
                             HorizontalDivider(color = palette.border, thickness = 1.dp)
@@ -436,6 +441,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
                         bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                        EvSpeedWidgetProvider.requestUpdate(context)
                     }
                 }
             }
@@ -478,9 +484,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             latestLat = trackingState.lastLat,
             latestLng = trackingState.lastLng,
             onDismiss = { showAddChargeDialog = false },
-            onSave = { startSoc, endSoc, durationMin, tariff, notes, locationLabel, lat, lng ->
+            onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
-                val energyKwh = EvRangeMath.calculateChargeKwh(startSoc, endSoc, batteryCapWh)
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
                 if (activeBikeId == 1L) {
                     AppPreferences.setLastSocPct(endSoc)
@@ -507,6 +512,41 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             longitude = lng
                         )
                     )
+                    EvSpeedWidgetProvider.requestUpdate(context)
+                }
+            }
+        )
+    }
+
+    chargeToEdit?.let { editing ->
+        AddChargeDialog(
+            capacityWh = batteryCapWh,
+            defaultTariffIdr = settings.electricityTariffIdr,
+            currentOdometerKm = editing.odometerKm,
+            latestLat = trackingState.lastLat,
+            latestLng = trackingState.lastLng,
+            initialLog = editing,
+            onDismiss = { chargeToEdit = null },
+            onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
+                chargeToEdit = null
+                val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
+                AppPreferences.setElectricityTariffIdr(tariff)
+                scope.launch(Dispatchers.IO) {
+                    chargingDao.insertLog(
+                        editing.copy(
+                            startSocPct = startSoc,
+                            endSocPct = endSoc,
+                            energyKwh = energyKwh,
+                            tariffIdrPerKwh = tariff,
+                            costIdr = costIdr,
+                            durationMinutes = durationMin,
+                            notes = notes,
+                            locationLabel = locationLabel,
+                            latitude = lat,
+                            longitude = lng
+                        )
+                    )
+                    EvSpeedWidgetProvider.requestUpdate(context)
                 }
             }
         )
@@ -866,6 +906,7 @@ private fun ServiceLogRow(
 @Composable
 private fun ChargingLogRow(
     charge: ChargingLogEntity,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = EvTheme.colors
@@ -913,13 +954,23 @@ private fun ChargingLogRow(
                 )
             }
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = strings.deleteAction,
-                tint = palette.textSecondary,
-                modifier = Modifier.size(18.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = strings.editChargeTitle,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = strings.deleteAction,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -1171,10 +1222,12 @@ private fun AddChargeDialog(
     currentOdometerKm: Double,
     latestLat: Double?,
     latestLng: Double?,
+    initialLog: ChargingLogEntity? = null,
     onDismiss: () -> Unit,
     onSave: (
         startSoc: Int,
         endSoc: Int,
+        energyKwh: Double,
         durationMin: Int,
         tariff: Int,
         notes: String,
@@ -1185,33 +1238,57 @@ private fun AddChargeDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var startText by remember { mutableStateOf("25") }
-    var endText by remember { mutableStateOf("100") }
-    var durationText by remember { mutableStateOf("") }
-    var tariffText by remember { mutableStateOf(defaultTariffIdr.toString()) }
-    var locationLabelText by remember { mutableStateOf("") }
-    var pinnedLat by remember { mutableStateOf<Double?>(null) }
-    var pinnedLng by remember { mutableStateOf<Double?>(null) }
-    var notesText by remember { mutableStateOf("") }
+    var startText by remember(initialLog) { mutableStateOf((initialLog?.startSocPct ?: 25).toString()) }
+    var endText by remember(initialLog) { mutableStateOf((initialLog?.endSocPct ?: 100).toString()) }
+    var isKwhManuallyEdited by remember(initialLog) { mutableStateOf(initialLog != null) }
+    var kwhText by remember(initialLog) {
+        val seed = initialLog?.energyKwh ?: EvRangeMath.calculateChargeKwh(25, 100, capacityWh)
+        mutableStateOf(String.format(Locale.US, "%.2f", seed))
+    }
+    var durationText by remember(initialLog) {
+        mutableStateOf(if ((initialLog?.durationMinutes ?: 0) > 0) initialLog!!.durationMinutes.toString() else "")
+    }
+    var tariffText by remember(initialLog) {
+        mutableStateOf((initialLog?.tariffIdrPerKwh ?: defaultTariffIdr).toString())
+    }
+    var locationLabelText by remember(initialLog) { mutableStateOf(initialLog?.locationLabel.orEmpty()) }
+    var pinnedLat by remember(initialLog) { mutableStateOf(initialLog?.latitude) }
+    var pinnedLng by remember(initialLog) { mutableStateOf(initialLog?.longitude) }
+    var notesText by remember(initialLog) { mutableStateOf(initialLog?.notes.orEmpty()) }
 
     val startVal = startText.toIntOrNull()?.coerceIn(0, 100) ?: 0
     val endVal = endText.toIntOrNull()?.coerceIn(0, 100) ?: 0
     val tariffVal = tariffText.toIntOrNull()?.coerceAtLeast(0) ?: defaultTariffIdr
-    val estKwh = EvRangeMath.calculateChargeKwh(startVal, endVal, capacityWh)
-    val estCost = EvRangeMath.calculateChargeCostIdr(estKwh, tariffVal)
+    val manualKwhVal = if (isKwhManuallyEdited) kwhText.replace(',', '.').toDoubleOrNull() else null
+    val effectiveKwh = EvRangeMath.resolveChargeKwh(manualKwhVal, startVal, endVal, capacityWh)
+    val estCost = EvRangeMath.calculateChargeCostIdr(effectiveKwh, tariffVal)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text(strings.logChargeTitle) },
+        title = { Text(if (initialLog != null) strings.editChargeTitle else strings.logChargeTitle) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = startText,
-                        onValueChange = { startText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { raw ->
+                            val clean = raw.filter { ch -> ch.isDigit() }
+                            startText = clean
+                            if (!isKwhManuallyEdited) {
+                                val s = clean.toIntOrNull()?.coerceIn(0, 100) ?: 0
+                                kwhText = String.format(
+                                    Locale.US,
+                                    "%.2f",
+                                    EvRangeMath.calculateChargeKwh(s, endVal, capacityWh)
+                                )
+                            }
+                        },
                         label = { Text(strings.startSocField) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1219,13 +1296,55 @@ private fun AddChargeDialog(
                     )
                     OutlinedTextField(
                         value = endText,
-                        onValueChange = { endText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { raw ->
+                            val clean = raw.filter { ch -> ch.isDigit() }
+                            endText = clean
+                            if (!isKwhManuallyEdited) {
+                                val e = clean.toIntOrNull()?.coerceIn(0, 100) ?: 0
+                                kwhText = String.format(
+                                    Locale.US,
+                                    "%.2f",
+                                    EvRangeMath.calculateChargeKwh(startVal, e, capacityWh)
+                                )
+                            }
+                        },
                         label = { Text(strings.endSocField) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
                 }
+                OutlinedTextField(
+                    value = kwhText,
+                    onValueChange = {
+                        kwhText = it
+                        isKwhManuallyEdited = true
+                    },
+                    label = { Text(strings.chargeKwhField) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = {
+                        if (isKwhManuallyEdited) {
+                            TextButton(
+                                onClick = {
+                                    isKwhManuallyEdited = false
+                                    kwhText = String.format(
+                                        Locale.US,
+                                        "%.2f",
+                                        EvRangeMath.calculateChargeKwh(startVal, endVal, capacityWh)
+                                    )
+                                }
+                            ) {
+                                Text(
+                                    strings.autoLabel,
+                                    color = palette.accent,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = durationText,
                     onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
@@ -1270,7 +1389,7 @@ private fun AddChargeDialog(
                     singleLine = true
                 )
                 Text(
-                    text = "${String.format(Locale.US, "%.2f kWh", estKwh)} · ${Formatters.formatRupiah(estCost)} · Odo ${Formatters.formatOdometerKm(currentOdometerKm)} km",
+                    text = "${String.format(Locale.US, "%.2f kWh", effectiveKwh)} · ${Formatters.formatRupiah(estCost)} · Odo ${Formatters.formatOdometerKm(currentOdometerKm)} km",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.accent
                 )
@@ -1278,12 +1397,13 @@ private fun AddChargeDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = endVal > startVal,
+                enabled = endVal > startVal || (manualKwhVal ?: 0.0) > 0.0,
                 onClick = {
                     val dur = durationText.toIntOrNull()?.coerceAtLeast(0) ?: 0
                     onSave(
                         startVal,
                         endVal,
+                        effectiveKwh,
                         dur,
                         tariffVal,
                         notesText.trim(),

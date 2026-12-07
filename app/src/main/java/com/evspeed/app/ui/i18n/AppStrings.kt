@@ -245,7 +245,17 @@ data class AppStrings(
     val onboardingNextCta: String,
     val onboardingBackCta: String,
     val onboardingFinishCta: String,
-    val reopenOnboardingCta: String
+    val reopenOnboardingCta: String,
+    val quickBatterySyncTitle: String,
+    val quickBatterySyncBody: String,
+    val rainLockAction: String,
+    val rainLockHint: String,
+    val postTripSyncTitle: String,
+    val postTripSyncBody: String,
+    val applyAutoCalibrateLabel: String,
+    val chargeKwhField: String,
+    val editChargeTitle: String,
+    val autoLabel: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -483,7 +493,17 @@ val IndonesianStrings = AppStrings(
     onboardingNextCta = "Lanjut",
     onboardingBackCta = "Kembali",
     onboardingFinishCta = "Mulai Pakai",
-    reopenOnboardingCta = "Ulangi Panduan Awal (Setup)"
+    reopenOnboardingCta = "Ulangi Panduan Awal (Setup)",
+    quickBatterySyncTitle = "Sync Baterai Saat Ini",
+    quickBatterySyncBody = "Sesuaikan persentase baterai motor aktif sekarang.",
+    rainLockAction = "Kunci Layar (Rain Lock)",
+    rainLockHint = "Layar Terkunci · Tahan 2d untuk buka",
+    postTripSyncTitle = "Ringkasan & Sync Pasca-Trip",
+    postTripSyncBody = "Cocokkan total odometer panel motor dan baterai akhir aktual untuk menjaga akurasi.",
+    applyAutoCalibrateLabel = "Terapkan kalibrasi Wh/km otomatis",
+    chargeKwhField = "Energi aktual / smart plug (kWh)",
+    editChargeTitle = "Edit Catatan Cas EV",
+    autoLabel = "Auto"
 )
 
 val EnglishStrings = AppStrings(
@@ -721,7 +741,17 @@ val EnglishStrings = AppStrings(
     onboardingNextCta = "Next",
     onboardingBackCta = "Back",
     onboardingFinishCta = "Finish Setup",
-    reopenOnboardingCta = "Re-open First-Run Setup"
+    reopenOnboardingCta = "Re-open First-Run Setup",
+    quickBatterySyncTitle = "Sync Current Battery",
+    quickBatterySyncBody = "Adjust the active motorcycle's current battery percentage.",
+    rainLockAction = "Rain Lock",
+    rainLockHint = "Screen Locked · Hold 2s to unlock",
+    postTripSyncTitle = "Post-Trip Sync",
+    postTripSyncBody = "Confirm your panel odometer and actual ending battery to keep stats accurate.",
+    applyAutoCalibrateLabel = "Apply Wh/km auto-calibration",
+    chargeKwhField = "Actual energy / smart plug (kWh)",
+    editChargeTitle = "Edit EV Charge Log",
+    autoLabel = "Auto"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings {

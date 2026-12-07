@@ -66,6 +66,7 @@ import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.theme.EvTheme
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -587,6 +588,7 @@ fun ProfileScreen(
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
                         bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                        EvSpeedWidgetProvider.requestUpdate(context)
                     }
                 }
             }
@@ -713,6 +715,7 @@ fun ProfileScreen(
                             baseOdometerKm = storedBaseOdo
                         )
                     )
+                    EvSpeedWidgetProvider.requestUpdate(context)
                 }
             }
         )

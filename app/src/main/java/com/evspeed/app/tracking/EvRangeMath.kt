@@ -124,4 +124,20 @@ object EvRangeMath {
         val safeGps = if (recordedGpsKm.isFinite() && recordedGpsKm > 0.0) recordedGpsKm else 0.0
         return (enteredTotalKm - safeGps).coerceAtLeast(0.0)
     }
+
+    /**
+     * Resolves actual charged energy (kWh), preferring user-entered smart plug / meter readings
+     * when positive and finite, otherwise falling back to SOC-delta battery estimate.
+     */
+    fun resolveChargeKwh(
+        manualKwhInput: Double?,
+        startSocPct: Int,
+        endSocPct: Int,
+        capacityWh: Double
+    ): Double {
+        if (manualKwhInput != null && manualKwhInput.isFinite() && manualKwhInput > 0.0) {
+            return manualKwhInput
+        }
+        return calculateChargeKwh(startSocPct, endSocPct, capacityWh)
+    }
 }

@@ -24,6 +24,7 @@ import com.evspeed.app.data.ReverseGeocoderHelper
 import com.evspeed.app.data.RoutePointCodec
 import com.evspeed.app.data.TripEntity
 import com.evspeed.app.service.ServiceReminderNotifier
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -267,6 +268,7 @@ class LocationTrackingService : Service() {
             )
         }
         startTicker()
+        EvSpeedWidgetProvider.requestUpdate(this)
     }
 
     private fun stopRecordingAndSave() {
@@ -405,6 +407,7 @@ class LocationTrackingService : Service() {
 
             TrackingRepository.updateState { it.copy(isSaving = false) }
             TrackingRepository.emitSavedTrip(insertedId)
+            EvSpeedWidgetProvider.requestUpdate(appContext)
 
             val startName = ReverseGeocoderHelper.resolvePlaceName(appContext, startLat, startLng)
             val endName = ReverseGeocoderHelper.resolvePlaceName(appContext, endLat, endLng)

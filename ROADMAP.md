@@ -68,3 +68,12 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Direct Total Odometer Input:** Change the odometer setting input so users enter their bike's current total odometer directly instead of manually entering a base odometer before GPS additions (`baseOdometerKm = enteredTotalOdometer - recordedGpsKm`).
 - **Trip Duration on Main Cockpit Screen:** Display live trip duration on the main Cockpit screen (Portrait and Landscape) alongside trip distance.
 - **Fix Landscape Speedometer Calibration Text Clipping:** Resolve vertical clipping of `"Bike speedo ... (+X%)"` in `CockpitScreen.kt` landscape mode (where `fontSize = 144.sp` inside `Box(weight(1f))` exceeds available height on compact landscape screens), using responsive `fontSize` (via `BoxWithConstraints` / `screenHeightDp`, e.g. `108.sp`-`120.sp`) and `PlatformTextStyle(includeFontPadding = false)`.
+
+---
+
+## v1.1.0 (Completed): Cockpit Quick Controls, Unified Post-Trip Sync & Home Widget
+- **Quick Battery `%` Sync on Cockpit:** Tap the battery bar (`%`) on the Cockpit screen to immediately adjust the active bike's current battery percentage without starting a trip or navigating to Service.
+- **Unified Post-Trip Sync Dialog:** Combine Post-Trip Odometer Sync and Actual End Battery `%` (`Wh/km` auto-calibration) into a single streamlined dialog after stopping a trip.
+- **Rain Lock (Cockpit Touch Lock):** Add a lock button on the Cockpit screen (long-press 2s to unlock) to prevent accidental touch/Stop triggers from raindrops on handlebar-mounted phones.
+- **Android Home Screen Widget:** Minimal Tesla-styled home screen widget showing active bike, total odometer, last battery/range estimate, and a 1-tap shortcut to start trip recording.
+- **Editable Actual `kWh` in Charging Log (Smart Plug Support):** Allow users to manually override the auto-estimated `kWh` field when logging or editing a charging session (e.g., entering real meter readings from Tuya/smart plugs), automatically recalculating charging cost from the actual `kWh` and electricity tariff.

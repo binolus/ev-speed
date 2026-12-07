@@ -80,4 +80,35 @@ class EvRangeMathTest {
         // Negative recorded GPS treated as 0
         assertEquals(100.0, EvRangeMath.computeBaseOdometerFromTotal(100.0, -5.0), 0.001)
     }
+
+    @Test
+    fun `resolves manual smart plug kWh override or falls back to SOC estimate`() {
+        val manualKwh = EvRangeMath.resolveChargeKwh(
+            manualKwhInput = 3.42,
+            startSocPct = 20,
+            endSocPct = 100,
+            capacityWh = 3456.0
+        )
+        assertEquals(3.42, manualKwh, 0.0001)
+        assertEquals(5814L, EvRangeMath.calculateChargeCostIdr(manualKwh, 1700))
+
+        val autoKwh = EvRangeMath.resolveChargeKwh(
+            manualKwhInput = null,
+            startSocPct = 20,
+            endSocPct = 100,
+            capacityWh = 3456.0
+        )
+        assertEquals(2.7648, autoKwh, 0.0001)
+
+        assertEquals(
+            2.7648,
+            EvRangeMath.resolveChargeKwh(0.0, 20, 100, 3456.0),
+            0.0001
+        )
+        assertEquals(
+            2.7648,
+            EvRangeMath.resolveChargeKwh(-1.5, 20, 100, 3456.0),
+            0.0001
+        )
+    }
 }

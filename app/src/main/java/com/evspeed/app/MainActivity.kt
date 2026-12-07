@@ -58,17 +58,18 @@ import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.cockpit.CockpitScreen
+import com.evspeed.app.ui.components.PostTripSyncDialog
 import com.evspeed.app.ui.detail.TripDetailScreen
 import com.evspeed.app.ui.history.HistoryScreen
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.i18n.stringsFor
-import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.service.ServiceScreen
 import com.evspeed.app.ui.settings.ChangelogScreen
 import com.evspeed.app.ui.settings.ProfileScreen
 import com.evspeed.app.ui.settings.SettingsScreen
 import com.evspeed.app.ui.theme.EvSpeedTheme
 import com.evspeed.app.ui.theme.EvTheme
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -128,6 +129,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class PendingTripSync(
+    val tripId: Long,
+    val bike: BikeEntity,
+    val currentTotalOdoKm: Double,
+    val recordedGpsKm: Double,
+    val startSocPct: Int?,
+    val initialEndSocPct: Int,
+    val tripDistanceKm: Double
+)
+
 @Composable
 private fun EvSpeedRoot() {
     val context = LocalContext.current
@@ -143,7 +154,7 @@ private fun EvSpeedRoot() {
     val bikeDao = remember(db) { db.bikeDao() }
     val tripDao = remember(db) { db.tripDao() }
     val scope = rememberCoroutineScope()
-    var pendingOdoSync by remember { mutableStateOf<Triple<BikeEntity, Double, Double>?>(null) }
+    var pendingTripSync by remember { mutableStateOf<PendingTripSync?>(null) }
 
     LaunchedEffect(Unit) {
         TrackingRepository.savedTripEvents.collect { savedTripId ->
@@ -151,34 +162,60 @@ private fun EvSpeedRoot() {
                 launchSingleTop = true
             }
             val syncData = withContext(Dispatchers.IO) {
-                val targetBikeId = AppPreferences.settings.value.activeBikeId
+                val trip = tripDao.observeTripById(savedTripId).first()
+                val targetBikeId = trip?.bikeId ?: AppPreferences.settings.value.activeBikeId
                 val bike = bikeDao.getBikeByIdOnce(targetBikeId)
                     ?: bikeDao.getAllBikesOnce().firstOrNull()
                 if (bike != null) {
-                    val gpsKm = (tripDao.observeTotalDistanceMetersByBike(bike.id).first() ?: 0.0) / 1000.0
-                    Triple(bike, bike.baseOdometerKm + gpsKm, gpsKm)
+                    val gpsKm = (tripDao.getTotalDistanceMetersByBikeOnce(bike.id) ?: 0.0) / 1000.0
+                    PendingTripSync(
+                        tripId = savedTripId,
+                        bike = bike,
+                        currentTotalOdoKm = bike.baseOdometerKm + gpsKm,
+                        recordedGpsKm = gpsKm,
+                        startSocPct = trip?.startSocPct,
+                        initialEndSocPct = trip?.endSocPct ?: bike.lastSocPct,
+                        tripDistanceKm = (trip?.distanceMeters ?: 0.0) / 1000.0
+                    )
                 } else {
                     null
                 }
             }
             if (syncData != null) {
-                pendingOdoSync = syncData
+                pendingTripSync = syncData
             }
         }
     }
 
-    pendingOdoSync?.let { (bike, currentTotalKm, gpsKm) ->
-        BaseOdometerDialog(
-            currentTotalKm = currentTotalKm,
-            recordedGpsKm = gpsKm,
-            titleOverride = strings.postTripOdoSyncTitle,
-            bodyOverride = strings.postTripOdoSyncBody,
-            onDismiss = { pendingOdoSync = null },
-            onSave = { newBaseKm ->
-                pendingOdoSync = null
-                if (bike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+    pendingTripSync?.let { sync ->
+        PostTripSyncDialog(
+            currentTotalOdoKm = sync.currentTotalOdoKm,
+            recordedGpsKm = sync.recordedGpsKm,
+            startSocPct = sync.startSocPct,
+            initialEndSocPct = sync.initialEndSocPct,
+            tripDistanceKm = sync.tripDistanceKm,
+            capacityWh = sync.bike.batteryCapacityWh,
+            currentBaselineWhKm = sync.bike.avgWhPerKm,
+            defaultAutoCalibrate = settings.autoCalibrateWhKm,
+            onDismiss = { pendingTripSync = null },
+            onSave = { newBaseOdo, newEndSoc, newWhKm ->
+                pendingTripSync = null
+                val updatedWh = newWhKm ?: sync.bike.avgWhPerKm
+                if (sync.bike.id == 1L || sync.bike.id == settings.activeBikeId) {
+                    if (sync.bike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseOdo)
+                    AppPreferences.setLastSocPct(newEndSoc)
+                    if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
+                }
                 scope.launch(Dispatchers.IO) {
-                    bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
+                    tripDao.updateEndSocPct(sync.tripId, newEndSoc)
+                    bikeDao.updateBike(
+                        sync.bike.copy(
+                            baseOdometerKm = newBaseOdo,
+                            lastSocPct = newEndSoc,
+                            avgWhPerKm = updatedWh
+                        )
+                    )
+                    EvSpeedWidgetProvider.requestUpdate(context)
                 }
             }
         )

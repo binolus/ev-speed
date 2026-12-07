@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +46,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -58,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +73,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -99,6 +107,11 @@ import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularHeroStyle
 import com.evspeed.app.ui.theme.TabularMetricStyle
+import com.evspeed.app.widget.EvSpeedWidgetProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -126,7 +139,10 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     var hasFineLocation by remember { mutableStateOf(hasFinePermission(context)) }
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
     var showStartSocDialog by remember { mutableStateOf(false) }
+    var showQuickBatteryDialog by remember { mutableStateOf(false) }
+    var isRainLocked by remember { mutableStateOf(false) }
     var showBikePicker by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -292,13 +308,21 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             gpsSignal = state.gpsSignal,
             accuracyMeters = state.accuracyMeters,
             isDarkTheme = settings.isDarkTheme,
-            onToggleTheme = { AppPreferences.setDarkTheme(!settings.isDarkTheme) }
+            onToggleTheme = { AppPreferences.setDarkTheme(!settings.isDarkTheme) },
+            onEnableRainLock = { isRainLocked = true }
         )
     }
 
+    val batteryClickHandler: (() -> Unit)? = if (!state.isRecording) {
+        { showQuickBatteryDialog = true }
+    } else {
+        null
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
     if (!hasFineLocation) {
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .background(palette.background)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -327,7 +351,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         if (showGmapsHud) {
             // Landscape with Live Google Maps HUD: 58% Left (Speedo + Trip + Battery) | 42% Right (Nav + CTA)
             Row(
-                modifier = modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .background(palette.background)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -365,7 +389,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         elapsedMillis = state.elapsedMillis,
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
-                        isLowBattery = isLowBattery
+                        isLowBattery = isLowBattery,
+                        onBatteryClick = batteryClickHandler
                     )
                 }
 
@@ -403,7 +428,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         } else {
             // Landscape without GMaps HUD: Giant centered speedo, Trip + Battery + CTA anchored cleanly at bottom
             Column(
-                modifier = modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .background(palette.background)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -445,6 +470,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
                         isLowBattery = isLowBattery,
+                        onBatteryClick = batteryClickHandler,
                         modifier = Modifier.weight(1f)
                     )
                     TripRecordCtaButton(
@@ -461,7 +487,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     } else {
         // Portrait Mode
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .background(palette.background)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -523,7 +549,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             elapsedMillis = state.elapsedMillis,
                             displayedSocPct = displayedSocPct,
                             remainingRangeKm = remainingRangeKm,
-                            isLowBattery = isLowBattery
+                            isLowBattery = isLowBattery,
+                            onBatteryClick = batteryClickHandler
                         )
                     }
                 }
@@ -549,7 +576,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     elapsedMillis = state.elapsedMillis,
                     displayedSocPct = displayedSocPct,
                     remainingRangeKm = remainingRangeKm,
-                    isLowBattery = isLowBattery
+                    isLowBattery = isLowBattery,
+                    onBatteryClick = batteryClickHandler
                 )
             }
 
@@ -563,6 +591,32 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 onClick = onCtaClick
             )
         }
+    }
+
+    if (isRainLocked && hasFineLocation) {
+        RainLockOverlay(onUnlocked = { isRainLocked = false })
+    }
+    }
+
+    if (showQuickBatteryDialog) {
+        QuickBatterySyncDialog(
+            initialSocPct = bikeLastSoc,
+            avgWhPerKm = bikeWhPerKm,
+            batteryCapacityWh = bikeCapacityWh,
+            onDismiss = { showQuickBatteryDialog = false },
+            onSave = { newSoc ->
+                showQuickBatteryDialog = false
+                if (activeBike?.id == 1L || activeBike == null) {
+                    AppPreferences.setLastSocPct(newSoc)
+                }
+                scope.launch(Dispatchers.IO) {
+                    activeBike?.let { bike ->
+                        bikeDao.updateBike(bike.copy(lastSocPct = newSoc))
+                    }
+                    EvSpeedWidgetProvider.requestUpdate(context)
+                }
+            }
+        )
     }
 
     if (showStartSocDialog) {
@@ -620,7 +674,8 @@ private fun CockpitHeader(
     gpsSignal: GpsSignalState,
     accuracyMeters: Float?,
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onEnableRainLock: () -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -690,6 +745,18 @@ private fun CockpitHeader(
                 gpsSignal = gpsSignal,
                 accuracyMeters = accuracyMeters
             )
+            if (hasPermission) {
+                IconButton(
+                    onClick = onEnableRainLock,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LockOpen,
+                        contentDescription = strings.rainLockAction,
+                        tint = palette.textSecondary
+                    )
+                }
+            }
             IconButton(
                 onClick = onToggleTheme,
                 modifier = Modifier.size(38.dp)
@@ -955,7 +1022,8 @@ private fun TripAndBatteryFooter(
     displayedSocPct: Int,
     remainingRangeKm: Double,
     isLowBattery: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBatteryClick: (() -> Unit)? = null
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -1019,7 +1087,13 @@ private fun TripAndBatteryFooter(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .then(
+                    if (onBatteryClick != null) Modifier.clickable(onClick = onBatteryClick)
+                    else Modifier
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1142,8 +1216,66 @@ private fun StartTripSocDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var socFloat by remember { mutableFloatStateOf(initialSocPct.toFloat()) }
+    BatterySocSliderDialog(
+        title = strings.startSocDialogTitle,
+        body = strings.startSocDialogBody,
+        initialSocPct = initialSocPct,
+        avgWhPerKm = avgWhPerKm,
+        batteryCapacityWh = batteryCapacityWh,
+        showPresets = false,
+        confirmLabel = strings.startNowAction,
+        dismissLabel = strings.skipSocAction,
+        dismissColor = palette.textSecondary,
+        onDismissRequest = onDismiss,
+        onDismissClick = onSkip,
+        onConfirm = onStartWithSoc
+    )
+}
 
+@Composable
+private fun QuickBatterySyncDialog(
+    initialSocPct: Int,
+    avgWhPerKm: Double,
+    batteryCapacityWh: Double,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    BatterySocSliderDialog(
+        title = strings.quickBatterySyncTitle,
+        body = strings.quickBatterySyncBody,
+        initialSocPct = initialSocPct,
+        avgWhPerKm = avgWhPerKm,
+        batteryCapacityWh = batteryCapacityWh,
+        showPresets = true,
+        confirmLabel = strings.saveAction,
+        dismissLabel = strings.cancelAction,
+        dismissColor = palette.textPrimary,
+        onDismissRequest = onDismiss,
+        onDismissClick = onDismiss,
+        onConfirm = onSave
+    )
+}
+
+@Composable
+private fun BatterySocSliderDialog(
+    title: String,
+    body: String,
+    initialSocPct: Int,
+    avgWhPerKm: Double,
+    batteryCapacityWh: Double,
+    showPresets: Boolean,
+    confirmLabel: String,
+    dismissLabel: String,
+    dismissColor: Color,
+    onDismissRequest: () -> Unit,
+    onDismissClick: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var socFloat by remember { mutableFloatStateOf(initialSocPct.coerceIn(0, 100).toFloat()) }
     val socInt = socFloat.roundToInt().coerceIn(0, 100)
     val estRange = EvRangeMath.estimateRemainingRangeKm(
         currentSocPct = socInt,
@@ -1152,15 +1284,15 @@ private fun StartTripSocDialog(
     )
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onDismissRequest,
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text(strings.startSocDialogTitle) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = strings.startSocDialogBody,
+                    text = body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -1192,19 +1324,142 @@ private fun StartTripSocDialog(
                         inactiveTrackColor = palette.background
                     )
                 )
+
+                if (showPresets) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(50, 80, 100).forEach { preset ->
+                            OutlinedButton(
+                                onClick = { socFloat = preset.toFloat() },
+                                shape = RoundedCornerShape(4.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (socInt == preset) palette.accent else palette.border
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                            ) {
+                                Text(
+                                    text = "$preset%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = if (socInt == preset) palette.accent else palette.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onStartWithSoc(socInt) }) {
-                Text(strings.startNowAction, color = palette.accent)
+            TextButton(onClick = { onConfirm(socInt) }) {
+                Text(confirmLabel, color = palette.accent)
             }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) {
-                Text(strings.skipSocAction, color = palette.textSecondary)
+            TextButton(onClick = onDismissClick) {
+                Text(dismissLabel, color = dismissColor)
             }
         }
     )
+}
+
+@Composable
+private fun RainLockOverlay(
+    onUnlocked: () -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val haptic = LocalHapticFeedback.current
+    var isHolding by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isHolding) {
+        if (!isHolding) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        val startMs = System.currentTimeMillis()
+        val targetMs = 2000L
+        while (isActive && isHolding) {
+            val elapsed = System.currentTimeMillis() - startMs
+            val p = (elapsed.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
+            progress = p
+            if (p >= 1f) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onUnlocked()
+                break
+            }
+            delay(16L)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, palette.accent),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isHolding = true
+                            try {
+                                awaitRelease()
+                            } finally {
+                                isHolding = false
+                            }
+                        }
+                    )
+                }
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = strings.rainLockHint,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textPrimary
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = palette.accent,
+                    trackColor = palette.background,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable

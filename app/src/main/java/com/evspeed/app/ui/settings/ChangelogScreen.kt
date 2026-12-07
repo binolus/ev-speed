@@ -201,6 +201,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.1.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Quick Battery % Sync & Rain Lock",
+                        "Tap the Cockpit battery bar to quickly update your motorcycle's current battery percentage, and enable Rain Lock (hold 2s to unlock) to prevent raindrop touches."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Unified Post-Trip Sync",
+                        "Combined panel odometer sync, actual end battery %, and optional Wh/km auto-calibration into one dialog right after stopping a trip."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Editable Actual kWh in Charging Log",
+                        "Edit real meter kWh readings (such as smart plug / Tuya data) when logging or updating charging sessions with automatic cost recalculation."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Android Home Screen Widget",
+                        "Minimal home widget showing your active motorcycle, total odometer, remaining range estimate, and a 1-tap Start/Stop trip button."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.0.3",
                 items = listOf(
                     ChangelogEntry(
@@ -389,6 +414,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.1.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Sync Cepat Baterai & Rain Lock",
+                    "Ketuk bar baterai di Cockpit untuk koreksi persentase baterai secara cepat, serta aktifkan Rain Lock (tahan 2 detik untuk buka) agar layar aman dari tetesan hujan."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Sync Terpadu Pasca-Trip",
+                    "Menggabungkan sinkronisasi total odometer panel, baterai akhir aktual, dan kalibrasi otomatis Wh/km dalam satu dialog ringkas setelah trip selesai."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Edit kWh Aktual di Log Charging",
+                    "Masukkan atau ubah angka kWh nyata dari meteran smart plug (seperti Tuya) saat mencatat atau mengedit sesi cas dengan perhitungan biaya otomatis."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Widget Home Screen Android",
+                    "Widget minimalis yang menampilkan motor aktif, total odometer, estimasi range baterai, dan tombol 1-tap Mulai/Stop rekam trip."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.0.3",
             items = listOf(
