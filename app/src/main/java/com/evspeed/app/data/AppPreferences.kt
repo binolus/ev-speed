@@ -37,7 +37,17 @@ data class AppSettings(
     val activeBikeId: Long = 1L,
     val autoPauseEnabled: Boolean = true,
     val autoPauseThresholdSec: Int = 10,
-    val bikeSettingsMigrated: Boolean = false
+    val bikeSettingsMigrated: Boolean = false,
+    val riderName: String = "Rider EV",
+    val riderPhotoPath: String? = null,
+    val gmapsHudEnabled: Boolean = true,
+    val autoCalibrateWhKm: Boolean = true,
+    val speedLimitKmh: Int = 0,
+    val lowBatteryAlertPct: Int = 20,
+    val smartKeepScreenOn: Boolean = true,
+    val backupReminderEnabled: Boolean = true,
+    val lastBackupAtMillis: Long = 0L,
+    val onboardingCompleted: Boolean = false
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)
@@ -68,6 +78,16 @@ object AppPreferences {
     private const val KEY_AUTO_PAUSE_ENABLED = "auto_pause_enabled"
     private const val KEY_AUTO_PAUSE_THRESHOLD_SEC = "auto_pause_threshold_sec"
     private const val KEY_BIKE_SETTINGS_MIGRATED = "bike_settings_migrated"
+    private const val KEY_RIDER_NAME = "rider_name"
+    private const val KEY_RIDER_PHOTO_PATH = "rider_photo_path"
+    private const val KEY_GMAPS_HUD_ENABLED = "gmaps_hud_enabled"
+    private const val KEY_AUTO_CALIBRATE_WH_KM = "auto_calibrate_wh_km"
+    private const val KEY_SPEED_LIMIT_KMH = "speed_limit_kmh"
+    private const val KEY_LOW_BATTERY_ALERT_PCT = "low_battery_alert_pct"
+    private const val KEY_SMART_KEEP_SCREEN_ON = "smart_keep_screen_on"
+    private const val KEY_BACKUP_REMINDER_ENABLED = "backup_reminder_enabled"
+    private const val KEY_LAST_BACKUP_AT_MILLIS = "last_backup_at_millis"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
     private var prefs: SharedPreferences? = null
 
@@ -103,7 +123,20 @@ object AppPreferences {
             activeBikeId = sp.getLong(KEY_ACTIVE_BIKE_ID, 1L).coerceAtLeast(1L),
             autoPauseEnabled = sp.getBoolean(KEY_AUTO_PAUSE_ENABLED, true),
             autoPauseThresholdSec = sp.getInt(KEY_AUTO_PAUSE_THRESHOLD_SEC, 10).coerceIn(3, 120),
-            bikeSettingsMigrated = sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false)
+            bikeSettingsMigrated = sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false),
+            riderName = sp.getString(KEY_RIDER_NAME, "Rider EV")?.trim().takeIf { !it.isNullOrEmpty() } ?: "Rider EV",
+            riderPhotoPath = sp.getString(KEY_RIDER_PHOTO_PATH, null)?.takeIf { it.isNotBlank() },
+            gmapsHudEnabled = sp.getBoolean(KEY_GMAPS_HUD_ENABLED, true),
+            autoCalibrateWhKm = sp.getBoolean(KEY_AUTO_CALIBRATE_WH_KM, true),
+            speedLimitKmh = sp.getInt(KEY_SPEED_LIMIT_KMH, 0).coerceIn(0, 150),
+            lowBatteryAlertPct = sp.getInt(KEY_LOW_BATTERY_ALERT_PCT, 20).coerceIn(0, 50),
+            smartKeepScreenOn = sp.getBoolean(KEY_SMART_KEEP_SCREEN_ON, true),
+            backupReminderEnabled = sp.getBoolean(KEY_BACKUP_REMINDER_ENABLED, true),
+            lastBackupAtMillis = sp.getLong(KEY_LAST_BACKUP_AT_MILLIS, 0L).coerceAtLeast(0L),
+            onboardingCompleted = sp.getBoolean(
+                KEY_ONBOARDING_COMPLETED,
+                sp.getBoolean(KEY_EV_ITEMS_SEEDED, false) || sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false)
+            )
         )
     }
 
@@ -209,6 +242,61 @@ object AppPreferences {
     fun markEvItemsSeeded() {
         prefs?.edit()?.putBoolean(KEY_EV_ITEMS_SEEDED, true)?.apply()
         _settings.update { it.copy(evItemsSeeded = true) }
+    }
+
+    fun setRiderName(name: String) {
+        val clean = name.trim().ifEmpty { "Rider EV" }
+        prefs?.edit()?.putString(KEY_RIDER_NAME, clean)?.apply()
+        _settings.update { it.copy(riderName = clean) }
+    }
+
+    fun setRiderPhotoPath(path: String?) {
+        val clean = path?.takeIf { it.isNotBlank() }
+        prefs?.edit()?.putString(KEY_RIDER_PHOTO_PATH, clean)?.apply()
+        _settings.update { it.copy(riderPhotoPath = clean) }
+    }
+
+    fun setGmapsHudEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_GMAPS_HUD_ENABLED, enabled)?.apply()
+        _settings.update { it.copy(gmapsHudEnabled = enabled) }
+    }
+
+    fun setAutoCalibrateWhKm(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_AUTO_CALIBRATE_WH_KM, enabled)?.apply()
+        _settings.update { it.copy(autoCalibrateWhKm = enabled) }
+    }
+
+    fun setSpeedLimitKmh(limitKmh: Int) {
+        val safe = limitKmh.coerceIn(0, 150)
+        prefs?.edit()?.putInt(KEY_SPEED_LIMIT_KMH, safe)?.apply()
+        _settings.update { it.copy(speedLimitKmh = safe) }
+    }
+
+    fun setLowBatteryAlertPct(pct: Int) {
+        val safe = pct.coerceIn(0, 50)
+        prefs?.edit()?.putInt(KEY_LOW_BATTERY_ALERT_PCT, safe)?.apply()
+        _settings.update { it.copy(lowBatteryAlertPct = safe) }
+    }
+
+    fun setSmartKeepScreenOn(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SMART_KEEP_SCREEN_ON, enabled)?.apply()
+        _settings.update { it.copy(smartKeepScreenOn = enabled) }
+    }
+
+    fun setBackupReminderEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_BACKUP_REMINDER_ENABLED, enabled)?.apply()
+        _settings.update { it.copy(backupReminderEnabled = enabled) }
+    }
+
+    fun setLastBackupAtMillis(millis: Long) {
+        val safe = millis.coerceAtLeast(0L)
+        prefs?.edit()?.putLong(KEY_LAST_BACKUP_AT_MILLIS, safe)?.apply()
+        _settings.update { it.copy(lastBackupAtMillis = safe) }
+    }
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_ONBOARDING_COMPLETED, completed)?.apply()
+        _settings.update { it.copy(onboardingCompleted = completed) }
     }
 
     internal fun normalizeGithubRepo(raw: String): String {

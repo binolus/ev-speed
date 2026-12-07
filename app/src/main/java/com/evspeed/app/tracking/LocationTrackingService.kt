@@ -116,6 +116,8 @@ class LocationTrackingService : Service() {
                     avgSpeedKmh = computedAvg,
                     accuracyMeters = accuracy,
                     altitudeMeters = altitude ?: current.altitudeMeters,
+                    lastLat = location.latitude,
+                    lastLng = location.longitude,
                     gpsSignal = signalState,
                     activePoints = if (isRecording && telemetry.pointAdded) {
                         speedFilter.getRecordedPoints()

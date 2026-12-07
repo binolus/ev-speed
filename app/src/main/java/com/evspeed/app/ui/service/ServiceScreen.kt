@@ -57,7 +57,9 @@ import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.service.ServiceStatus
 import com.evspeed.app.service.ServiceStatusCalculator
 import com.evspeed.app.service.ServiceUrgency
+import com.evspeed.app.share.CsvExporter
 import com.evspeed.app.tracking.EvRangeMath
+import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.DefaultServiceLocalization
 import com.evspeed.app.ui.i18n.LocalAppStrings
@@ -93,6 +95,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val batteryCapWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
     val currentOdoKm = baseOdoKm + gpsKm
+    val trackingState by TrackingRepository.uiState.collectAsStateWithLifecycle()
 
     // Seed 8 default EV items for the primary bike if not yet seeded
     LaunchedEffect(activeBikeId, settings.evItemsSeeded) {
@@ -299,6 +302,29 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             )
                             HorizontalDivider(color = palette.border, thickness = 1.dp)
                         }
+                        item(key = "export_service_csv") {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val csv = CsvExporter.buildServiceLogsCsv(
+                                            logs = logs,
+                                            bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap()
+                                        )
+                                        CsvExporter.exportAndShare(
+                                            context = context,
+                                            fileName = "evspeed_service_logs.csv",
+                                            csvContent = csv,
+                                            chooserTitle = strings.exportCsvCta
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(4.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                            ) {
+                                Text(strings.exportCsvCta, color = palette.textPrimary)
+                            }
+                        }
                     }
                 }
             }
@@ -368,6 +394,29 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             )
                             HorizontalDivider(color = palette.border, thickness = 1.dp)
                         }
+                        item(key = "export_charging_csv") {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val csv = CsvExporter.buildChargingLogsCsv(
+                                            logs = chargingLogs,
+                                            bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap()
+                                        )
+                                        CsvExporter.exportAndShare(
+                                            context = context,
+                                            fileName = "evspeed_charging_logs.csv",
+                                            csvContent = csv,
+                                            chooserTitle = strings.exportCsvCta
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(4.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                            ) {
+                                Text(strings.exportCsvCta, color = palette.textPrimary)
+                            }
+                        }
                     }
                 }
             }
@@ -425,8 +474,10 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
             currentOdometerKm = currentOdoKm,
+            latestLat = trackingState.lastLat,
+            latestLng = trackingState.lastLng,
             onDismiss = { showAddChargeDialog = false },
-            onSave = { startSoc, endSoc, durationMin, tariff, notes ->
+            onSave = { startSoc, endSoc, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
                 val energyKwh = EvRangeMath.calculateChargeKwh(startSoc, endSoc, batteryCapWh)
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
@@ -449,7 +500,10 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             durationMinutes = durationMin,
                             odometerKm = currentOdoKm,
                             notes = notes,
-                            bikeId = activeBikeId
+                            bikeId = activeBikeId,
+                            locationLabel = locationLabel,
+                            latitude = lat,
+                            longitude = lng
                         )
                     )
                 }
@@ -837,6 +891,19 @@ private fun ChargingLogRow(
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
+            if (charge.locationLabel.isNotBlank() || (charge.latitude != null && charge.longitude != null)) {
+                val pinCoords = if (charge.latitude != null && charge.longitude != null) {
+                    String.format(Locale.US, "%.4f, %.4f", charge.latitude, charge.longitude)
+                } else {
+                    ""
+                }
+                val pinLine = listOf(charge.locationLabel, pinCoords).filter { it.isNotBlank() }.joinToString(" · ")
+                Text(
+                    text = "${strings.gpsPinnedPrefix} $pinLine",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.accent
+                )
+            }
             if (charge.notes.isNotBlank()) {
                 Text(
                     text = charge.notes,
@@ -1091,8 +1158,19 @@ private fun AddChargeDialog(
     capacityWh: Double,
     defaultTariffIdr: Int,
     currentOdometerKm: Double,
+    latestLat: Double?,
+    latestLng: Double?,
     onDismiss: () -> Unit,
-    onSave: (startSoc: Int, endSoc: Int, durationMin: Int, tariff: Int, notes: String) -> Unit
+    onSave: (
+        startSoc: Int,
+        endSoc: Int,
+        durationMin: Int,
+        tariff: Int,
+        notes: String,
+        locationLabel: String,
+        lat: Double?,
+        lng: Double?
+    ) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -1100,6 +1178,9 @@ private fun AddChargeDialog(
     var endText by remember { mutableStateOf("100") }
     var durationText by remember { mutableStateOf("") }
     var tariffText by remember { mutableStateOf(defaultTariffIdr.toString()) }
+    var locationLabelText by remember { mutableStateOf("") }
+    var pinnedLat by remember { mutableStateOf<Double?>(null) }
+    var pinnedLng by remember { mutableStateOf<Double?>(null) }
     var notesText by remember { mutableStateOf("") }
 
     val startVal = startText.toIntOrNull()?.coerceIn(0, 100) ?: 0
@@ -1149,6 +1230,29 @@ private fun AddChargeDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(
+                    value = locationLabelText,
+                    onValueChange = { locationLabelText = it },
+                    label = { Text(strings.chargingLocationLabel) },
+                    singleLine = true
+                )
+                if (latestLat != null && latestLng != null) {
+                    OutlinedButton(
+                        onClick = {
+                            pinnedLat = latestLat
+                            pinnedLng = latestLng
+                        },
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val label = if (pinnedLat != null && pinnedLng != null) {
+                            "${strings.gpsPinnedPrefix} ${String.format(Locale.US, "%.4f, %.4f", pinnedLat, pinnedLng)}"
+                        } else {
+                            strings.pinCurrentGpsCta
+                        }
+                        Text(label, color = palette.accent)
+                    }
+                }
+                OutlinedTextField(
                     value = notesText,
                     onValueChange = { notesText = it },
                     label = { Text(strings.notesOptionalLabel) },
@@ -1166,7 +1270,16 @@ private fun AddChargeDialog(
                 enabled = endVal > startVal,
                 onClick = {
                     val dur = durationText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                    onSave(startVal, endVal, dur, tariffVal, notesText.trim())
+                    onSave(
+                        startVal,
+                        endVal,
+                        dur,
+                        tariffVal,
+                        notesText.trim(),
+                        locationLabelText.trim(),
+                        pinnedLat,
+                        pinnedLng
+                    )
                 }
             ) {
                 Text(strings.saveChargeAction, color = palette.accent)

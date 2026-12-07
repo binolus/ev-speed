@@ -34,3 +34,20 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Traffic-Light Auto-Pause:** Automatically pause active trip duration when stationary past a configurable threshold (`5s`, `10s`, `15s`, `30s`).
 - **Document Reminders:** Track annual registration tax (STNK), 5-year plate renewal, and driver's license (SIM) expiries with local notifications.
 - **GPX Export:** Export and share standard `.gpx` 1.1 route files.
+
+---
+
+## v1.0.0 (Completed): Production Cockpit, Profile Photos & Live Navigation HUD
+- **Rider & Motorcycle Profile with Photo (`catat-sehat` Pattern):** Local gallery photo picker (compressed to `512px` JPEG in app storage with change/remove actions) for rider and per-bike avatars, shown across Profile, Garage, Cockpit, and First-Run Setup.
+- **Yadea GT80-Style Portrait (`40:60`) & Landscape (`58:42`) Cockpit HUD:** Focused instrument layout featuring giant speedometer numerals, 10-segment battery indicator, and trip strip; automatically centers the giant speedometer full-screen when Google Maps HUD is disabled.
+- **Live Google Maps Turn-by-Turn HUD:** Optional Android `NotificationListenerService` integration (strictly scoped to `com.google.android.apps.maps`) that displays live maneuver arrow icons, distance to next turn, street name, and ETA inside the EV Speed Cockpit while Google Maps navigates in the background.
+- **Auto-Calibrate `Wh/km` Baseline:** Compute real-world `Wh/km` on Trip Detail from starting/ending battery `%` and offer a 1-tap baseline update per motorcycle.
+- **Audio & Haptic Alerts:** Configurable tone/vibration warnings for speed limit thresholds (`60`/`70`/`80`/`90 km/h`) and low battery `%` (`15%`/`20%`/`25%`).
+- **Smart Keep-Screen-On & Auto-Dim:** Keep the display awake during trips and automatically dim screen brightness during red-light Auto-Pause.
+- **Monthly Analytics & EV vs Petrol Savings:** Monthly summary of total km, average `Wh/km`, weekly distance bar chart, and cost savings vs petrol.
+- **CSV Export:** Export trips, service history, and charging logs (with GPS pins) to `.csv` spreadsheets via Share Sheet.
+- **Speed Heatmap & Speed Profile Chart:** Color-coded route polyline segments (`<30`, `30-60`, `>60 km/h`) plus a Canvas speed profile chart on Trip Detail.
+- **Charging Location Pinning:** Capture optional GPS coordinates and location label when logging charging sessions.
+- **Quick Settings Tile:** Start or stop trip recording directly from the Android Quick Settings panel.
+- **First-Run Onboarding Setup:** Guided 3-step setup (rider name/photo & bike name/photo, battery `V/Ah` & initial odometer, location & Notification Access).
+- **Periodic Backup Reminder:** Weekly `WorkManager` check notifying when over 30 days have elapsed since the last `.json` backup.

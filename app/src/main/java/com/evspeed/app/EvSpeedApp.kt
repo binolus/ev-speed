@@ -2,6 +2,7 @@ package com.evspeed.app
 
 import android.app.Application
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.backup.BackupReminderScheduler
 import com.evspeed.app.data.BikeBootstrap
 import com.evspeed.app.update.UpdateDownloadManager
 import com.evspeed.app.update.UpdateScheduler
@@ -21,6 +22,7 @@ class EvSpeedApp : Application() {
         AppPreferences.init(this)
         UpdateDownloadManager.cleanupOldApks(this)
         UpdateScheduler.sync(this, AppPreferences.settings.value.autoUpdateNotifyEnabled)
+        BackupReminderScheduler.sync(this, AppPreferences.settings.value.backupReminderEnabled)
         appScope.launch {
             BikeBootstrap.ensureDefaultBikeSynced(this@EvSpeedApp)
         }

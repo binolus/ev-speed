@@ -26,6 +26,13 @@ data class BackupPayload(
     val activeBikeId: Long = 1L,
     val autoPauseEnabled: Boolean = true,
     val autoPauseThresholdSec: Int = 10,
+    val riderName: String = "Rider EV",
+    val gmapsHudEnabled: Boolean = true,
+    val autoCalibrateWhKm: Boolean = true,
+    val speedLimitKmh: Int = 0,
+    val lowBatteryAlertPct: Int = 20,
+    val smartKeepScreenOn: Boolean = true,
+    val backupReminderEnabled: Boolean = true,
     val bikes: List<BikeEntity> = emptyList(),
     val trips: List<TripEntity>,
     val serviceItems: List<ServiceItemEntity>,
@@ -33,7 +40,7 @@ data class BackupPayload(
     val chargingLogs: List<ChargingLogEntity> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
+        const val CURRENT_SCHEMA_VERSION = 4
     }
 }
 
@@ -59,6 +66,13 @@ object BackupCodec {
                 put("activeBikeId", payload.activeBikeId)
                 put("autoPauseEnabled", payload.autoPauseEnabled)
                 put("autoPauseThresholdSec", payload.autoPauseThresholdSec)
+                put("riderName", payload.riderName)
+                put("gmapsHudEnabled", payload.gmapsHudEnabled)
+                put("autoCalibrateWhKm", payload.autoCalibrateWhKm)
+                put("speedLimitKmh", payload.speedLimitKmh)
+                put("lowBatteryAlertPct", payload.lowBatteryAlertPct)
+                put("smartKeepScreenOn", payload.smartKeepScreenOn)
+                put("backupReminderEnabled", payload.backupReminderEnabled)
             })
             put("bikes", JSONArray().apply {
                 payload.bikes.forEach { b ->
@@ -144,6 +158,9 @@ object BackupCodec {
                         put("durationMinutes", c.durationMinutes)
                         put("odometerKm", c.odometerKm)
                         put("notes", c.notes)
+                        put("locationLabel", c.locationLabel)
+                        if (c.latitude != null) put("latitude", c.latitude) else put("latitude", JSONObject.NULL)
+                        if (c.longitude != null) put("longitude", c.longitude) else put("longitude", JSONObject.NULL)
                     })
                 }
             })
@@ -194,6 +211,13 @@ object BackupCodec {
         val activeBikeId = settingsObj.optLong("activeBikeId", 1L).coerceAtLeast(1L)
         val autoPauseEnabled = settingsObj.optBoolean("autoPauseEnabled", true)
         val autoPauseThresholdSec = settingsObj.optInt("autoPauseThresholdSec", 10).coerceIn(3, 120)
+        val riderName = settingsObj.optString("riderName", "Rider EV").ifBlank { "Rider EV" }
+        val gmapsHudEnabled = settingsObj.optBoolean("gmapsHudEnabled", true)
+        val autoCalibrateWhKm = settingsObj.optBoolean("autoCalibrateWhKm", true)
+        val speedLimitKmh = settingsObj.optInt("speedLimitKmh", 0).coerceIn(0, 150)
+        val lowBatteryAlertPct = settingsObj.optInt("lowBatteryAlertPct", 20).coerceIn(0, 50)
+        val smartKeepScreenOn = settingsObj.optBoolean("smartKeepScreenOn", true)
+        val backupReminderEnabled = settingsObj.optBoolean("backupReminderEnabled", true)
 
         val bikesArr = root.optJSONArray("bikes") ?: JSONArray()
         val bikes = ArrayList<BikeEntity>(bikesArr.length())
@@ -301,7 +325,10 @@ object BackupCodec {
                     durationMinutes = o.optInt("durationMinutes", 0),
                     odometerKm = o.optDouble("odometerKm", 0.0),
                     notes = o.optString("notes", ""),
-                    bikeId = o.optLong("bikeId", 1L)
+                    bikeId = o.optLong("bikeId", 1L),
+                    locationLabel = o.optString("locationLabel", ""),
+                    latitude = if (o.has("latitude") && !o.isNull("latitude")) o.optDouble("latitude") else null,
+                    longitude = if (o.has("longitude") && !o.isNull("longitude")) o.optDouble("longitude") else null
                 )
             )
         }
@@ -324,6 +351,13 @@ object BackupCodec {
             activeBikeId = activeBikeId,
             autoPauseEnabled = autoPauseEnabled,
             autoPauseThresholdSec = autoPauseThresholdSec,
+            riderName = riderName,
+            gmapsHudEnabled = gmapsHudEnabled,
+            autoCalibrateWhKm = autoCalibrateWhKm,
+            speedLimitKmh = speedLimitKmh,
+            lowBatteryAlertPct = lowBatteryAlertPct,
+            smartKeepScreenOn = smartKeepScreenOn,
+            backupReminderEnabled = backupReminderEnabled,
             bikes = bikes,
             trips = trips,
             serviceItems = serviceItems,

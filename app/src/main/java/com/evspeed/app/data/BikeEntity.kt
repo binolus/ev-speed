@@ -18,7 +18,8 @@ data class BikeEntity(
     val speedoRefGpsKmh: Float = 0f,
     val stnkExpiryMillis: Long? = null,
     val plateExpiryMillis: Long? = null,
-    val simExpiryMillis: Long? = null
+    val simExpiryMillis: Long? = null,
+    val photoPath: String? = null
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)

@@ -50,6 +50,13 @@ object BackupManager {
                 activeBikeId = settings.activeBikeId,
                 autoPauseEnabled = settings.autoPauseEnabled,
                 autoPauseThresholdSec = settings.autoPauseThresholdSec,
+                riderName = settings.riderName,
+                gmapsHudEnabled = settings.gmapsHudEnabled,
+                autoCalibrateWhKm = settings.autoCalibrateWhKm,
+                speedLimitKmh = settings.speedLimitKmh,
+                lowBatteryAlertPct = settings.lowBatteryAlertPct,
+                smartKeepScreenOn = settings.smartKeepScreenOn,
+                backupReminderEnabled = settings.backupReminderEnabled,
                 bikes = bikes,
                 trips = trips,
                 serviceItems = items,
@@ -64,6 +71,7 @@ object BackupManager {
                 stream.write(json.toByteArray(Charsets.UTF_8))
                 stream.flush()
             }
+            AppPreferences.setLastBackupAtMillis(System.currentTimeMillis())
 
             BackupSummary(
                 tripCount = trips.size,
@@ -147,6 +155,14 @@ object BackupManager {
             AppPreferences.setSpeedoCalibration(payload.speedoRefPanelKmh, payload.speedoRefGpsKmh)
             AppPreferences.setActiveBikeId(validActiveBikeId)
             AppPreferences.setAutoPause(payload.autoPauseEnabled, payload.autoPauseThresholdSec)
+            AppPreferences.setRiderName(payload.riderName)
+            AppPreferences.setGmapsHudEnabled(payload.gmapsHudEnabled)
+            AppPreferences.setAutoCalibrateWhKm(payload.autoCalibrateWhKm)
+            AppPreferences.setSpeedLimitKmh(payload.speedLimitKmh)
+            AppPreferences.setLowBatteryAlertPct(payload.lowBatteryAlertPct)
+            AppPreferences.setSmartKeepScreenOn(payload.smartKeepScreenOn)
+            AppPreferences.setBackupReminderEnabled(payload.backupReminderEnabled)
+            AppPreferences.setOnboardingCompleted(true)
             AppPreferences.markBikeSettingsMigrated()
             AppPreferences.markEvItemsSeeded()
 

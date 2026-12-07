@@ -5,7 +5,20 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Paint as AndroidPaint
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import com.evspeed.app.tracking.EvRangeMath
+import kotlin.math.max
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,6 +193,14 @@ fun TripDetailScreen(
                 )
             }
 
+            if (points.size >= 2) {
+                Text(
+                    text = strings.speedHeatmapHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "${currentTrip.startAddress} -> ${currentTrip.endAddress}",
@@ -231,6 +252,45 @@ fun TripDetailScreen(
                     value = "${Formatters.formatSpeedInt(currentTrip.topSpeedKmh)} ${strings.speedUnit}",
                     highlight = false,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (points.size >= 2) {
+                SpeedProfileChartCard(
+                    points = points,
+                    topSpeedKmh = currentTrip.topSpeedKmh
+                )
+            }
+
+            val currentBike = bike
+            if (settings.autoCalibrateWhKm &&
+                currentTrip.distanceMeters >= 1000.0 &&
+                currentTrip.startSocPct != null &&
+                currentBike != null
+            ) {
+                WhKmCalibrationCard(
+                    startSocPct = currentTrip.startSocPct,
+                    initialEndSocPct = currentTrip.endSocPct ?: currentTrip.startSocPct,
+                    distanceKm = currentTrip.distanceMeters / 1000.0,
+                    capacityWh = currentBike.batteryCapacityWh,
+                    currentBaselineWhKm = currentBike.avgWhPerKm,
+                    onSaveBaseline = { newEndSoc, newWhKm ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                dao.updateEndSocPct(currentTrip.id, newEndSoc)
+                                bikeDao.updateBike(
+                                    currentBike.copy(
+                                        avgWhPerKm = newWhKm,
+                                        lastSocPct = newEndSoc
+                                    )
+                                )
+                            }
+                            if (currentBike.id == settings.activeBikeId) {
+                                AppPreferences.setAvgWhPerKm(newWhKm)
+                                AppPreferences.setLastSocPct(newEndSoc)
+                            }
+                        }
+                    }
                 )
             }
 
@@ -475,15 +535,37 @@ private fun OsmRouteMap(
                         outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
                         outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
                     }
-                    val inner = Polyline().apply {
-                        setPoints(geoPoints)
-                        outlinePaint.color = AndroidColor.parseColor("#3E6AE1")
-                        outlinePaint.strokeWidth = 8f
-                        outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
-                        outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
-                    }
                     view.overlays.add(outline)
-                    view.overlays.add(inner)
+
+                    if (points.size >= 2) {
+                        for (i in 0 until points.size - 1) {
+                            val p1 = points[i]
+                            val p2 = points[i + 1]
+                            val avgSegSpeed = (p1.speedKmh + p2.speedKmh) / 2f
+                            val segColor = when {
+                                avgSegSpeed > 60f -> AndroidColor.parseColor("#D93025")
+                                avgSegSpeed >= 30f -> AndroidColor.parseColor("#3E6AE1")
+                                else -> AndroidColor.parseColor("#2E9E5B")
+                            }
+                            val segment = Polyline().apply {
+                                setPoints(listOf(GeoPoint(p1.lat, p1.lng), GeoPoint(p2.lat, p2.lng)))
+                                outlinePaint.color = segColor
+                                outlinePaint.strokeWidth = 8f
+                                outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
+                                outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
+                            }
+                            view.overlays.add(segment)
+                        }
+                    } else {
+                        val inner = Polyline().apply {
+                            setPoints(geoPoints)
+                            outlinePaint.color = AndroidColor.parseColor("#3E6AE1")
+                            outlinePaint.strokeWidth = 8f
+                            outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
+                            outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
+                        }
+                        view.overlays.add(inner)
+                    }
                 }
 
                 val startMarker = Marker(view).apply {
@@ -549,6 +631,176 @@ private fun fitCameraToRoute(
             view.controller.animateTo(geoPoints.first())
         } else {
             view.controller.setCenter(geoPoints.first())
+        }
+    }
+}
+
+@Composable
+private fun SpeedProfileChartCard(
+    points: List<RoutePoint>,
+    topSpeedKmh: Float
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val maxPlotSpeed = remember(points, topSpeedKmh) {
+        max(max(points.maxOfOrNull { it.speedKmh } ?: 1f, topSpeedKmh), 10f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.speedProfileTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "0 - ${maxPlotSpeed.roundToInt()} ${strings.speedUnit}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary
+                )
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+            ) {
+                if (points.size < 2) return@Canvas
+                val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+                val linePath = Path()
+                points.forEachIndexed { idx, p ->
+                    val x = idx * stepX
+                    val ratio = (p.speedKmh / maxPlotSpeed).coerceIn(0f, 1f)
+                    val y = size.height - (ratio * (size.height - 8.dp.toPx())) - 4.dp.toPx()
+                    if (idx == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
+                }
+                drawPath(
+                    path = linePath,
+                    color = palette.accent,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhKmCalibrationCard(
+    startSocPct: Int,
+    initialEndSocPct: Int,
+    distanceKm: Double,
+    capacityWh: Double,
+    currentBaselineWhKm: Double,
+    onSaveBaseline: (endSocPct: Int, newWhKm: Double) -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    var endSocFloat by remember(initialEndSocPct) { mutableFloatStateOf(initialEndSocPct.toFloat()) }
+    var savedBanner by remember { mutableStateOf(false) }
+
+    val endSocInt = endSocFloat.roundToInt().coerceIn(0, startSocPct)
+    val actualWhKm = EvRangeMath.calculateActualWhPerKm(
+        distanceKm = distanceKm,
+        startSocPct = startSocPct,
+        endSocPct = endSocInt,
+        capacityWh = capacityWh
+    )
+
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.autoCalibrateTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "$startSocPct% -> $endSocInt%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.accent
+                )
+            }
+
+            Text(
+                text = "${strings.actualEndSocLabel}: $endSocInt%",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+
+            Slider(
+                value = endSocFloat,
+                onValueChange = {
+                    endSocFloat = it
+                    savedBanner = false
+                },
+                valueRange = 0f..startSocPct.toFloat().coerceAtLeast(1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.accent,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = palette.background
+                )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val effText = if (actualWhKm != null) {
+                    "${strings.calibrateWhKmPromptPrefix} ${String.format(java.util.Locale.US, "%.1f", actualWhKm)} Wh/km"
+                } else {
+                    "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km"
+                }
+                Text(
+                    text = effText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (actualWhKm != null) {
+                    Button(
+                        onClick = {
+                            onSaveBaseline(endSocInt, actualWhKm)
+                            savedBanner = true
+                        },
+                        shape = RoundedCornerShape(4.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text(
+                            text = if (savedBanner) strings.installedBadge else strings.calibrateApplyCta,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
         }
     }
 }

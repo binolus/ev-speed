@@ -39,4 +39,30 @@ class EvRangeMathTest {
         val estPanel = EvRangeMath.estimatePanelSpeedKmh(40f, 65f, 50f)
         assertEquals(52.0f, estPanel!!, 0.01f)
     }
+
+    @Test
+    fun `calculates actual Wh per km and EV vs petrol savings`() {
+        // 30 km, 80% -> 60% of 3456 Wh = 691.2 Wh -> 23.04 Wh/km
+        val actual = EvRangeMath.calculateActualWhPerKm(
+            distanceKm = 30.0,
+            startSocPct = 80,
+            endSocPct = 60,
+            capacityWh = 3456.0
+        )!!
+        assertEquals(23.04, actual, 0.01)
+
+        // Too short (<1 km) or <2% drop -> null
+        assertNull(EvRangeMath.calculateActualWhPerKm(0.8, 80, 60, 3456.0))
+        assertNull(EvRangeMath.calculateActualWhPerKm(15.0, 80, 79, 3456.0))
+
+        // 450 km on petrol @45 km/L & Rp10,000/L = Rp100,000 vs EV charging Rp22,500
+        val savings = EvRangeMath.calculateEvVsPetrolSavings(
+            totalDistanceKm = 450.0,
+            totalChargingCostIdr = 22_500L
+        )
+        assertEquals(100_000L, savings.petrolEquivalentCostIdr)
+        assertEquals(77_500L, savings.savingsIdr)
+        assertEquals(50L, savings.evCostPerKmIdr)
+        assertEquals(222L, savings.petrolCostPerKmIdr)
+    }
 }

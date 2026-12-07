@@ -26,15 +26,16 @@
 
 ## Key Features
 
-- **Real-Time GPS Speedometer, Range & Inclinometer (Cockpit)**: measures true GPS speed with stationary anti-drift deadband, EMA smoothing, tabular numerals (`tnum`), live estimated battery `%` and remaining range (`km`) from a per-bike `Wh/km` baseline, road slope angle with 1-tap `0°` calibration, GPS elevation, and panel-vs-GPS speed deviation readout.
+- **Yadea GT80-Style Portrait & Landscape HUD + Live Google Maps Turn-by-Turn**: clean Portrait (`40:60`) and Landscape (`58:42`) handlebar layouts with a 10-segment battery indicator, optional Android `NotificationListenerService` Google Maps maneuver arrows + distance + ETA, or a centered full-screen speedometer when navigation HUD is disabled.
+- **Audio/Haptic Speed & Low-Battery Alerts + Smart Auto-Dim**: configurable tone/vibration alerts for speed limits and low battery `%`, plus automatic screen dimming while paused at traffic lights.
 - **Tesla-Inspired Dual Theme**: defaults to **Carbon Dark** (`#171A20`) for night riding with an instant switch to **Tesla White** (`#FFFFFF`) for bright daylight, paired with a single Electric Blue (`#3E6AE1`) accent.
-- **Multi-Motor Garage**: manage multiple electric motorcycles with separate odometers, battery specs (`V`, `Ah`, `Wh/km`), ride histories, charging logs, service schedules, and speedo calibrations.
-- **Background Route Recording & Traffic-Light Auto-Pause**: prompts for starting battery `%`, records GPS coordinates via Android `ForegroundService` (`location`) with screen off, and automatically pauses active trip duration at red lights (`5s`, `10s`, `15s`, `30s` configurable).
-- **Route Map, Reverse Geocoding & GPX Export**: displays recorded routes on OpenStreetMap (`osmdroid`) with zero API keys required, smooth 1-finger panning, a route Focus button, automatic start/end place-name lookup, and standard `.gpx` 1.1 route export via Share Sheet.
-- **Date-Grouped History & Touring Cards**: groups trips by date (**Today**, **Yesterday**, or weekday/date) filtered by the active bike, with battery usage and `1080x1350` PNG summary cards.
-- **EV Maintenance, Charging Log & Document Reminders (Service Tab)**: tracks 8 customizable EV components linked to GPS + initial bike odometer, records service logs and charging sessions (`kWh` & cost), and tracks annual STNK tax, 5-year plate renewal, and driver's license (SIM) expiry reminders.
-- **Full Bilingual UI (Indonesian & English)**: switch languages anytime inside **Settings**, including default EV service items and reminders.
-- **Local `.json` Backup & Restore (Android SAF)**: export all garages, GPS routes, odometers, battery specs, charging logs, document dates, and service history into a single `.json` file and restore anytime.
+- **Multi-Motor Garage with Rider & Bike Profile Photos**: manage multiple electric motorcycles with local rider/bike avatar photos, first-run onboarding setup, separate odometers, battery specs (`V`, `Ah`, `Wh/km`), ride histories, charging logs (with GPS pins), service schedules, and speedo calibrations.
+- **Background Route Recording, Traffic-Light Auto-Pause & Quick Settings Tile**: start/stop from Cockpit or Android Quick Settings Tile, with configurable red-light Auto-Pause (`5s`, `10s`, `15s`, `30s`).
+- **Speed Heatmap, Route Map, Charts, GPX & CSV Export**: color-coded OSMDroid route segments (`<30`, `30-60`, `>60 km/h`), Canvas speed profile charts, auto-calibrate `Wh/km` baseline, `.gpx` 1.1 & `.csv` exports, and `1080x1350` PNG touring cards.
+- **Monthly EV Analytics & Savings vs Petrol (History Tab)**: track monthly km, average `Wh/km`, weekly distance chart, charging spend (`IDR/km`), and estimated savings vs petrol motorcycles.
+- **EV Maintenance, Charging Log & Document Reminders (Service Tab)**: tracks 8 customizable EV components linked to GPS + initial bike odometer, records service logs and charging sessions (`kWh`, cost, & GPS location pin), and tracks annual STNK tax, 5-year plate renewal, and SIM expiries.
+- **Full Bilingual UI (Indonesian & English)**: switch languages anytime inside **Profile**, including default EV service items and reminders.
+- **Local `.json` Backup & Restore + 30-Day Reminder**: export/restore everything via Android SAF and receive periodic 30-day backup reminders via `WorkManager`.
 - **Background GitHub Updater & Offline Release Notes**: checks `binolus/ev-speed` Releases with formatted Markdown changelogs, downloads APKs in the background via Android `DownloadManager` with auto-cleanup, and notifies periodically via `WorkManager`.
 
 ---
@@ -89,7 +90,7 @@ Built natively with **Kotlin + Jetpack Compose**, Room Database, Google Play Ser
 ## Design & Roadmap
 
 - Visual design specification (Tesla Dual-Mode): [DESIGN.md](DESIGN.md)
-- Feature roadmap (`v0.3` battery pack, range estimator & inclinometer, `v0.4` multi-motor garage & GPX export): [ROADMAP.md](ROADMAP.md)
+- Feature roadmap (`v0.1` through `v1.0.0` Yadea GT80 HUD, Google Maps live turn-by-turn, rider/bike photos, EV analytics & alerts): [ROADMAP.md](ROADMAP.md)
 
 ## License
 

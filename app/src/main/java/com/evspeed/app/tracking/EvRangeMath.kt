@@ -64,4 +64,54 @@ object EvRangeMath {
         if (!gpsKmh.isFinite() || gpsKmh < 0f || panelRefKmh <= 0f || gpsRefKmh <= 0f) return null
         return gpsKmh * (panelRefKmh / gpsRefKmh)
     }
+
+    /**
+     * Computes actual Wh/km from trip distance and battery SOC delta.
+     * Requires distance >= 1.0 km and SOC drop >= 2%, and clamps outliers outside 8..80 Wh/km.
+     */
+    fun calculateActualWhPerKm(
+        distanceKm: Double,
+        startSocPct: Int?,
+        endSocPct: Int?,
+        capacityWh: Double
+    ): Double? {
+        if (startSocPct == null || endSocPct == null) return null
+        if (!distanceKm.isFinite() || distanceKm < 1.0) return null
+        if (!capacityWh.isFinite() || capacityWh <= 0.0) return null
+        val socUsed = startSocPct.coerceIn(0, 100) - endSocPct.coerceIn(0, 100)
+        if (socUsed < 2) return null
+        val whUsed = capacityWh * (socUsed / 100.0)
+        val actual = whUsed / distanceKm
+        return if (actual in 8.0..80.0) actual else null
+    }
+
+    data class EvSavingsSummary(
+        val totalDistanceKm: Double,
+        val evCostIdr: Long,
+        val petrolEquivalentCostIdr: Long,
+        val savingsIdr: Long,
+        val evCostPerKmIdr: Long,
+        val petrolCostPerKmIdr: Long
+    )
+
+    fun calculateEvVsPetrolSavings(
+        totalDistanceKm: Double,
+        totalChargingCostIdr: Long,
+        petrolKmPerLiter: Double = 45.0,
+        petrolPriceIdrPerLiter: Long = 10_000L
+    ): EvSavingsSummary {
+        val safeDist = if (totalDistanceKm.isFinite() && totalDistanceKm > 0.0) totalDistanceKm else 0.0
+        val safeEvCost = totalChargingCostIdr.coerceAtLeast(0L)
+        val petrolPerKm = if (petrolKmPerLiter > 0.0) (petrolPriceIdrPerLiter / petrolKmPerLiter) else 0.0
+        val petrolTotal = (safeDist * petrolPerKm).roundToLong()
+        val evPerKm = if (safeDist > 0.0) (safeEvCost / safeDist).roundToLong() else 0L
+        return EvSavingsSummary(
+            totalDistanceKm = safeDist,
+            evCostIdr = safeEvCost,
+            petrolEquivalentCostIdr = petrolTotal,
+            savingsIdr = petrolTotal - safeEvCost,
+            evCostPerKmIdr = evPerKm,
+            petrolCostPerKmIdr = petrolPerKm.roundToLong()
+        )
+    }
 }

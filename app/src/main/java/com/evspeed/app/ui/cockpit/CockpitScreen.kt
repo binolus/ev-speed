@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -12,13 +13,16 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +49,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,9 +61,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -68,30 +84,40 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.media.LocalAvatarImage
+import com.evspeed.app.navigation.ManeuverDirection
+import com.evspeed.app.navigation.NavigationHudRepository
+import com.evspeed.app.navigation.NavigationHudState
 import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.tracking.GpsSignalState
-import com.evspeed.app.tracking.InclinometerTracker
 import com.evspeed.app.tracking.LocationTrackingService
+import com.evspeed.app.tracking.RideAlertController
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularHeroStyle
 import com.evspeed.app.ui.theme.TabularMetricStyle
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
 fun CockpitScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     val state by TrackingRepository.uiState.collectAsStateWithLifecycle()
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val navHud by NavigationHudRepository.state.collectAsStateWithLifecycle()
+
     val bikeDao = remember(context) { AppDatabase.getInstance(context).bikeDao() }
     val bikes by bikeDao.observeAllBikes().collectAsStateWithLifecycle(initialValue = emptyList())
     val activeBike = remember(bikes, settings.activeBikeId) {
         bikes.firstOrNull { it.id == settings.activeBikeId } ?: bikes.firstOrNull()
     }
+
+    val alertController = remember(context) { RideAlertController(context) }
 
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -100,22 +126,6 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
     var showStartSocDialog by remember { mutableStateOf(false) }
     var showBikePicker by remember { mutableStateOf(false) }
-    var zeroCalibratedBanner by remember { mutableStateOf(false) }
-
-    val inclinometer = remember(context) { InclinometerTracker(context) }
-    val rawPitchDeg by inclinometer.rawPitchDeg.collectAsStateWithLifecycle()
-
-    DisposableEffect(inclinometer) {
-        inclinometer.start()
-        onDispose { inclinometer.stop() }
-    }
-
-    LaunchedEffect(zeroCalibratedBanner) {
-        if (zeroCalibratedBanner) {
-            delay(2000L)
-            zeroCalibratedBanner = false
-        }
-    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -128,12 +138,34 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    // Smart Keep-Screen-On & Auto-Dim while paused at red lights
     DisposableEffect(context) {
         val window = (context as? Activity)?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (window != null) {
+                val attrs = window.attributes
+                attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = attrs
+            }
         }
+    }
+
+    LaunchedEffect(context, settings.smartKeepScreenOn, state.isRecording, state.isAutoPaused) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val shouldKeepAwake = !settings.smartKeepScreenOn || state.isRecording
+        if (shouldKeepAwake) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        val attrs = window.attributes
+        attrs.screenBrightness = if (settings.smartKeepScreenOn && state.isRecording && state.isAutoPaused) {
+            0.08f
+        } else {
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        window.attributes = attrs
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -197,7 +229,6 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         whPerKm = bikeWhPerKm,
         capacityWh = bikeCapacityWh
     )
-    val slopeDeg = rawPitchDeg - settings.inclinometerZeroDeg
     val panelEstimateKmh = EvRangeMath.estimatePanelSpeedKmh(
         gpsKmh = state.currentSpeedKmh,
         panelRefKmh = bikePanelRef,
@@ -208,300 +239,316 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         gpsKmh = bikeGpsRef
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+    val isOverSpeed = settings.speedLimitKmh > 0 && state.currentSpeedKmh >= settings.speedLimitKmh
+    val isLowBattery = settings.lowBatteryAlertPct > 0 && displayedSocPct <= settings.lowBatteryAlertPct
+
+    LaunchedEffect(
+        state.isRecording,
+        state.currentSpeedKmh,
+        settings.speedLimitKmh,
+        displayedSocPct,
+        settings.lowBatteryAlertPct
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = !state.isRecording && bikes.isNotEmpty()) {
-                        showBikePicker = true
-                    }
-            ) {
-                Text(
-                    text = "EV SPEED",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 2.8.sp
-                    ),
-                    color = palette.textPrimary
-                )
-                if (activeBike != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = activeBike.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!state.isRecording && bikes.size > 1) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = strings.switchBikeTitle,
-                                tint = palette.accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+        alertController.evaluate(
+            isRecording = state.isRecording,
+            speedKmh = state.currentSpeedKmh,
+            speedLimitKmh = settings.speedLimitKmh,
+            estimatedSocPct = displayedSocPct,
+            lowBatteryAlertPct = settings.lowBatteryAlertPct
+        )
+    }
 
+    val showGmapsHud = settings.gmapsHudEnabled && navHud.isActive
+
+    val onCtaClick: () -> Unit = {
+        if (!hasFineLocation) {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        } else if (state.isRecording) {
+            LocationTrackingService.sendAction(
+                context,
+                LocationTrackingService.ACTION_STOP_RECORDING
+            )
+        } else {
+            showStartSocDialog = true
+        }
+    }
+
+    val headerBlock: @Composable () -> Unit = {
+        CockpitHeader(
+            activeBike = activeBike,
+            canSwitchBike = !state.isRecording && bikes.size > 1,
+            onSwitchBike = { showBikePicker = true },
+            isRecording = state.isRecording,
+            isAutoPaused = state.isAutoPaused,
+            isOverSpeed = isOverSpeed,
+            speedLimitKmh = settings.speedLimitKmh,
+            hasPermission = hasFineLocation,
+            gpsSignal = state.gpsSignal,
+            accuracyMeters = state.accuracyMeters,
+            isDarkTheme = settings.isDarkTheme,
+            onToggleTheme = { AppPreferences.setDarkTheme(!settings.isDarkTheme) }
+        )
+    }
+
+    if (!hasFineLocation) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            headerBlock()
+            PermissionCard(
+                onGrantClick = {
+                    permissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            )
+            TripRecordCtaButton(
+                hasFineLocation = false,
+                isRecording = false,
+                isSaving = false,
+                height = 52.dp,
+                onClick = onCtaClick
+            )
+        }
+    } else if (isLandscape) {
+        if (showGmapsHud) {
+            // Landscape with Live Google Maps HUD: 58% Left (Speedo + Trip + Battery) | 42% Right (Nav + CTA)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(palette.background)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                if (state.isRecording) {
-                    RecordingStatusBadge(isAutoPaused = state.isAutoPaused)
-                }
-                GpsStatusChip(
-                    hasPermission = hasFineLocation,
-                    gpsSignal = state.gpsSignal,
-                    accuracyMeters = state.accuracyMeters
-                )
-                IconButton(
-                    onClick = { AppPreferences.setDarkTheme(!settings.isDarkTheme) },
-                    modifier = Modifier.size(44.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight()
+                        .padding(end = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = if (settings.isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = if (settings.isDarkTheme) strings.switchToLight else strings.switchToDark,
-                        tint = palette.textSecondary
-                    )
-                }
-            }
-        }
+                    headerBlock()
 
-        // Hero speed telemetry
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (!hasFineLocation) {
-                PermissionCard(
-                    onGrantClick = {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
-                    }
-                )
-            } else {
-                Text(
-                    text = Formatters.formatSpeedInt(state.currentSpeedKmh),
-                    style = TabularHeroStyle,
-                    color = palette.textPrimary,
-                    maxLines = 1
-                )
-                Text(
-                    text = strings.speedUnit,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary
-                )
-                if (panelEstimateKmh != null && deviationPct != null) {
-                    val sign = if (deviationPct >= 0f) "+" else ""
-                    Text(
-                        text = "${strings.panelSpeedApproxPrefix} ${Formatters.formatSpeedInt(panelEstimateKmh)} ${strings.speedUnit} ($sign${deviationPct.roundToInt()}%)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                SpeedProgressBar(speedKmh = state.currentSpeedKmh, maxSpeedKmh = 120f)
-            }
-        }
-
-        // Bottom EV telemetry & Start/Stop CTA
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (state.errorMessage != null) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = palette.surface,
-                    border = BorderStroke(1.dp, palette.danger),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = state.errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textPrimary,
-                            modifier = Modifier.weight(1f)
+                        HeroSpeedReadout(
+                            speedKmh = state.currentSpeedKmh,
+                            fontSize = 116.sp,
+                            isOverSpeed = isOverSpeed,
+                            panelEstimateKmh = panelEstimateKmh,
+                            deviationPct = deviationPct
                         )
-                        TextButton(onClick = { TrackingRepository.clearError() }) {
-                            Text(strings.closeAction, color = palette.accent)
-                        }
                     }
+
+                    TripAndBatteryFooter(
+                        distanceMeters = state.distanceMeters,
+                        displayedSocPct = displayedSocPct,
+                        remainingRangeKm = remainingRangeKm,
+                        isLowBattery = isLowBattery
+                    )
+                }
+
+                VerticalDivider(
+                    color = palette.border,
+                    thickness = 1.dp,
+                    modifier = Modifier.fillMaxHeight()
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .padding(start = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GoogleMapsHudBlock(navHud = navHud, arrowSize = 68.dp, distSize = 32.sp)
+                    }
+
+                    TripRecordCtaButton(
+                        hasFineLocation = true,
+                        isRecording = state.isRecording,
+                        isSaving = state.isSaving,
+                        height = 46.dp,
+                        onClick = onCtaClick
+                    )
                 }
             }
+        } else {
+            // Landscape without GMaps HUD: Giant centered speedo, Trip + Battery + CTA anchored cleanly at bottom
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(palette.background)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                headerBlock()
 
-            if (zeroCalibratedBanner) {
-                Text(
-                    text = strings.zeroCalibratedHint,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accent
-                )
+                if (state.errorMessage != null) {
+                    ErrorBanner(message = state.errorMessage.orEmpty())
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    HeroSpeedReadout(
+                        speedKmh = state.currentSpeedKmh,
+                        fontSize = 144.sp,
+                        isOverSpeed = isOverSpeed,
+                        panelEstimateKmh = panelEstimateKmh,
+                        deviationPct = deviationPct
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    TripAndBatteryFooter(
+                        distanceMeters = state.distanceMeters,
+                        displayedSocPct = displayedSocPct,
+                        remainingRangeKm = remainingRangeKm,
+                        isLowBattery = isLowBattery,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TripRecordCtaButton(
+                        hasFineLocation = true,
+                        isRecording = state.isRecording,
+                        isSaving = state.isSaving,
+                        height = 50.dp,
+                        onClick = onCtaClick,
+                        modifier = Modifier.width(220.dp)
+                    )
+                }
             }
+        }
+    } else {
+        // Portrait Mode
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            headerBlock()
 
+            if (state.errorMessage != null) {
+                ErrorBanner(message = state.errorMessage.orEmpty())
+            }
             if (hasFineLocation && !hasBackgroundLocation) {
                 BackgroundLocationBanner(
                     onOpenSettings = { openAppLocationSettings(context) }
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = palette.surface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
+            if (showGmapsHud) {
+                // Portrait 40:60 Vertical Split when GMaps HUD active
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    TelemetryCell(
-                        label = strings.batteryEstLabel,
-                        value = "$displayedSocPct%",
-                        modifier = Modifier.weight(1f)
-                    )
-                    TelemetryCell(
-                        label = strings.rangeEstLabel,
-                        value = "${remainingRangeKm.roundToInt()} km",
-                        modifier = Modifier.weight(1f)
-                    )
-                    val slopeRounded = slopeDeg.roundToInt()
-                    val slopeStr = if (inclinometer.isSupported) {
-                        val prefix = if (slopeRounded > 0) "+" else ""
-                        "$prefix$slopeRounded°"
-                    } else {
-                        "--"
-                    }
-                    TelemetryCell(
-                        label = strings.slopeLabel,
-                        value = slopeStr,
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clickable(enabled = inclinometer.isSupported) {
-                                AppPreferences.setInclinometerZeroDeg(rawPitchDeg)
-                                zeroCalibratedBanner = true
-                            }
-                    )
-                    val elevStr = state.altitudeMeters?.let { "${it.roundToInt()} m" } ?: "--"
-                    TelemetryCell(
-                        label = strings.elevLabel,
-                        value = elevStr,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = palette.surface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp, horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    TelemetryCell(
-                        label = strings.tripLabel,
-                        value = "${Formatters.formatDistanceKm(state.distanceMeters)} km",
-                        modifier = Modifier.weight(1f)
-                    )
-                    TelemetryCell(
-                        label = strings.topSpeedLabel,
-                        value = "${Formatters.formatSpeedInt(state.topSpeedKmh)} ${strings.speedUnit}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    TelemetryCell(
-                        label = strings.durationLabel,
-                        value = Formatters.formatDuration(state.elapsedMillis),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            val isRecording = state.isRecording
-            val isSaving = state.isSaving
-            Button(
-                onClick = {
-                    if (!hasFineLocation) {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
-                    } else if (isRecording) {
-                        LocationTrackingService.sendAction(
-                            context,
-                            LocationTrackingService.ACTION_STOP_RECORDING
-                        )
-                    } else {
-                        showStartSocDialog = true
+                            .weight(0.40f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GoogleMapsHudBlock(navHud = navHud, arrowSize = 72.dp, distSize = 36.sp)
                     }
-                },
-                enabled = !isSaving,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isRecording) palette.danger else palette.accent,
-                    contentColor = if (isRecording) palette.onDanger else palette.onAccent,
-                    disabledContainerColor = palette.surface,
-                    disabledContentColor = palette.textSecondary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(60.dp)
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = palette.textPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = strings.savingRoute,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary
-                    )
-                } else {
-                    Text(
-                        text = when {
-                            !hasFineLocation -> strings.enableLocationCta
-                            isRecording -> strings.stopAndSaveCta
-                            else -> strings.startRouteCta
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isRecording) palette.onDanger else palette.onAccent
+
+                    HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(0.60f)
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HeroSpeedReadout(
+                                speedKmh = state.currentSpeedKmh,
+                                fontSize = 116.sp,
+                                isOverSpeed = isOverSpeed,
+                                panelEstimateKmh = panelEstimateKmh,
+                                deviationPct = deviationPct
+                            )
+                        }
+
+                        TripAndBatteryFooter(
+                            distanceMeters = state.distanceMeters,
+                            displayedSocPct = displayedSocPct,
+                            remainingRangeKm = remainingRangeKm,
+                            isLowBattery = isLowBattery
+                        )
+                    }
+                }
+            } else {
+                // Portrait without GMaps HUD: Speedo dead center, ONLY Trip + Battery + CTA at bottom
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    HeroSpeedReadout(
+                        speedKmh = state.currentSpeedKmh,
+                        fontSize = 140.sp,
+                        isOverSpeed = isOverSpeed,
+                        panelEstimateKmh = panelEstimateKmh,
+                        deviationPct = deviationPct
                     )
                 }
+
+                TripAndBatteryFooter(
+                    distanceMeters = state.distanceMeters,
+                    displayedSocPct = displayedSocPct,
+                    remainingRangeKm = remainingRangeKm,
+                    isLowBattery = isLowBattery
+                )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            TripRecordCtaButton(
+                hasFineLocation = true,
+                isRecording = state.isRecording,
+                isSaving = state.isSaving,
+                height = 54.dp,
+                onClick = onCtaClick
+            )
         }
     }
 
@@ -544,6 +591,518 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 showBikePicker = false
             }
         )
+    }
+}
+
+@Composable
+private fun CockpitHeader(
+    activeBike: BikeEntity?,
+    canSwitchBike: Boolean,
+    onSwitchBike: () -> Unit,
+    isRecording: Boolean,
+    isAutoPaused: Boolean,
+    isOverSpeed: Boolean,
+    speedLimitKmh: Int,
+    hasPermission: Boolean,
+    gpsSignal: GpsSignalState,
+    accuracyMeters: Float?,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .clickable(enabled = canSwitchBike) { onSwitchBike() }
+        ) {
+            if (activeBike != null) {
+                LocalAvatarImage(
+                    photoPath = activeBike.photoPath,
+                    fallbackText = activeBike.name,
+                    size = 28.dp,
+                    backgroundColor = palette.surface,
+                    textColor = palette.textPrimary
+                )
+                Text(
+                    text = activeBike.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (canSwitchBike) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = strings.switchBikeTitle,
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = "EV SPEED",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 2.4.sp
+                    ),
+                    color = palette.textPrimary
+                )
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isOverSpeed && speedLimitKmh > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(palette.danger)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "${strings.speedAlertPrefix} >= $speedLimitKmh",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onDanger
+                    )
+                }
+            } else if (isRecording) {
+                RecordingStatusBadge(isAutoPaused = isAutoPaused)
+            }
+            GpsStatusChip(
+                hasPermission = hasPermission,
+                gpsSignal = gpsSignal,
+                accuracyMeters = accuracyMeters
+            )
+            IconButton(
+                onClick = onToggleTheme,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                    contentDescription = if (isDarkTheme) strings.switchToLight else strings.switchToDark,
+                    tint = palette.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSpeedReadout(
+    speedKmh: Float,
+    fontSize: TextUnit,
+    isOverSpeed: Boolean,
+    panelEstimateKmh: Float?,
+    deviationPct: Float?
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = Formatters.formatSpeedInt(speedKmh),
+                style = TabularHeroStyle.copy(
+                    fontSize = fontSize,
+                    lineHeight = fontSize
+                ),
+                color = if (isOverSpeed) palette.danger else palette.textPrimary,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = strings.speedUnit,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textSecondary,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        }
+        if (panelEstimateKmh != null && deviationPct != null) {
+            val sign = if (deviationPct >= 0f) "+" else ""
+            Text(
+                text = "${strings.panelSpeedApproxPrefix} ${Formatters.formatSpeedInt(panelEstimateKmh)} ${strings.speedUnit} ($sign${deviationPct.roundToInt()}%)",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = palette.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoogleMapsHudBlock(
+    navHud: NavigationHudState,
+    arrowSize: Dp,
+    distSize: TextUnit
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+    ) {
+        ManeuverArrowCanvas(
+            direction = navHud.direction,
+            tint = palette.textPrimary,
+            modifier = Modifier.size(arrowSize)
+        )
+
+        if (navHud.distanceText.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = navHud.distanceText,
+                style = TabularMetricStyle.copy(
+                    fontSize = distSize,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = distSize
+                ),
+                color = palette.textPrimary,
+                maxLines = 1
+            )
+        }
+
+        if (navHud.instruction.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = navHud.instruction,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                color = palette.textPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        val footerBits = buildList {
+            if (navHud.remainingText.isNotEmpty()) add(navHud.remainingText)
+            if (navHud.etaText.isNotEmpty()) add("${strings.etaShortLabel} ${navHud.etaText}")
+        }
+        if (footerBits.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.85f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(palette.surface)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.65f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(palette.accent)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = footerBits.joinToString("  ·  "),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManeuverArrowCanvas(
+    direction: ManeuverDirection,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+        val path = Path()
+
+        when (direction) {
+            ManeuverDirection.RIGHT, ManeuverDirection.SHARP_RIGHT -> {
+                path.moveTo(w * 0.30f, h * 0.84f)
+                path.lineTo(w * 0.30f, h * 0.36f)
+                path.lineTo(w * 0.78f, h * 0.36f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.60f, h * 0.18f)
+                    lineTo(w * 0.80f, h * 0.36f)
+                    lineTo(w * 0.60f, h * 0.54f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+
+            ManeuverDirection.LEFT, ManeuverDirection.SHARP_LEFT -> {
+                path.moveTo(w * 0.70f, h * 0.84f)
+                path.lineTo(w * 0.70f, h * 0.36f)
+                path.lineTo(w * 0.22f, h * 0.36f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.40f, h * 0.18f)
+                    lineTo(w * 0.20f, h * 0.36f)
+                    lineTo(w * 0.40f, h * 0.54f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+
+            ManeuverDirection.SLIGHT_RIGHT -> {
+                path.moveTo(w * 0.32f, h * 0.84f)
+                path.lineTo(w * 0.32f, h * 0.52f)
+                path.lineTo(w * 0.72f, h * 0.22f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.52f, h * 0.18f)
+                    lineTo(w * 0.74f, h * 0.20f)
+                    lineTo(w * 0.72f, h * 0.42f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+
+            ManeuverDirection.SLIGHT_LEFT -> {
+                path.moveTo(w * 0.68f, h * 0.84f)
+                path.lineTo(w * 0.68f, h * 0.52f)
+                path.lineTo(w * 0.28f, h * 0.22f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.48f, h * 0.18f)
+                    lineTo(w * 0.26f, h * 0.20f)
+                    lineTo(w * 0.28f, h * 0.42f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+
+            ManeuverDirection.UTURN -> {
+                path.moveTo(w * 0.68f, h * 0.84f)
+                path.lineTo(w * 0.68f, h * 0.32f)
+                path.lineTo(w * 0.32f, h * 0.32f)
+                path.lineTo(w * 0.32f, h * 0.68f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.18f, h * 0.54f)
+                    lineTo(w * 0.32f, h * 0.70f)
+                    lineTo(w * 0.46f, h * 0.54f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+
+            ManeuverDirection.ROUNDABOUT -> {
+                drawCircle(
+                    color = tint,
+                    radius = w * 0.20f,
+                    center = Offset(w * 0.50f, h * 0.48f),
+                    style = stroke
+                )
+                drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.86f), strokeWidth = w * 0.11f)
+                drawLine(tint, Offset(w * 0.64f, h * 0.34f), Offset(w * 0.80f, h * 0.18f), strokeWidth = w * 0.11f)
+            }
+
+            ManeuverDirection.ARRIVE -> {
+                drawCircle(
+                    color = tint,
+                    radius = w * 0.24f,
+                    center = Offset(w * 0.50f, h * 0.44f),
+                    style = stroke
+                )
+                drawCircle(
+                    color = tint,
+                    radius = w * 0.08f,
+                    center = Offset(w * 0.50f, h * 0.44f)
+                )
+                drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.86f), strokeWidth = w * 0.11f)
+            }
+
+            else -> {
+                path.moveTo(w * 0.50f, h * 0.84f)
+                path.lineTo(w * 0.50f, h * 0.20f)
+                drawPath(path, tint, style = stroke)
+                val head = Path().apply {
+                    moveTo(w * 0.28f, h * 0.40f)
+                    lineTo(w * 0.50f, h * 0.18f)
+                    lineTo(w * 0.72f, h * 0.40f)
+                }
+                drawPath(head, tint, style = stroke)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripAndBatteryFooter(
+    distanceMeters: Double,
+    displayedSocPct: Int,
+    remainingRangeKm: Double,
+    isLowBattery: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    val filledSegments = (displayedSocPct / 10f).roundToInt().coerceIn(0, 10)
+    val segmentColor = if (isLowBattery) palette.danger else palette.textPrimary
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = strings.tripLabel.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+                Text(
+                    text = Formatters.formatDistanceKm(distanceMeters),
+                    style = TabularMetricStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "km",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+            }
+
+            Text(
+                text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = palette.accent
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .border(1.dp, palette.border, RoundedCornerShape(4.dp))
+                    .background(palette.background, RoundedCornerShape(4.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                for (index in 0 until 10) {
+                    val filled = index < filledSegments
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (filled) segmentColor else palette.surface)
+                    )
+                }
+            }
+
+            Text(
+                text = "$displayedSocPct%",
+                style = TabularMetricStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                color = if (isLowBattery) palette.danger else palette.textPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun TripRecordCtaButton(
+    hasFineLocation: Boolean,
+    isRecording: Boolean,
+    isSaving: Boolean,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    Button(
+        onClick = onClick,
+        enabled = !isSaving,
+        shape = RoundedCornerShape(4.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isRecording) palette.danger else palette.accent,
+            contentColor = if (isRecording) palette.onDanger else palette.onAccent,
+            disabledContainerColor = palette.surface,
+            disabledContentColor = palette.textSecondary
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        if (isSaving) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = palette.textPrimary,
+                strokeWidth = 2.dp
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = strings.savingRoute,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary
+            )
+        } else {
+            Text(
+                text = when {
+                    !hasFineLocation -> strings.enableLocationCta
+                    isRecording -> strings.stopAndSaveCta
+                    else -> strings.startRouteCta
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isRecording) palette.onDanger else palette.onAccent
+            )
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.danger),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { TrackingRepository.clearError() }) {
+                Text(strings.closeAction, color = palette.accent)
+            }
+        }
     }
 }
 
@@ -652,9 +1211,16 @@ private fun BikePickerDialog(
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            LocalAvatarImage(
+                                photoPath = bike.photoPath,
+                                fallbackText = bike.name,
+                                size = 34.dp,
+                                backgroundColor = palette.surface,
+                                textColor = palette.textPrimary
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = bike.name,
@@ -699,7 +1265,7 @@ private fun RecordingStatusBadge(isAutoPaused: Boolean) {
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(palette.surface)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -740,9 +1306,9 @@ private fun GpsStatusChip(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(palette.surface)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
@@ -754,64 +1320,6 @@ private fun GpsStatusChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = palette.textPrimary
-        )
-    }
-}
-
-@Composable
-private fun SpeedProgressBar(speedKmh: Float, maxSpeedKmh: Float) {
-    val palette = EvTheme.colors
-    val strings = LocalAppStrings.current
-    val fraction = (speedKmh / maxSpeedKmh).coerceIn(0f, 1f)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(palette.surface)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.accent)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("0", style = MaterialTheme.typography.labelMedium)
-            Text("60", style = MaterialTheme.typography.labelMedium)
-            Text("120 ${strings.speedUnit}", style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable
-private fun TelemetryCell(label: String, value: String, modifier: Modifier = Modifier) {
-    val palette = EvTheme.colors
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.textSecondary,
-            maxLines = 1
-        )
-        Text(
-            text = value,
-            style = TabularMetricStyle.copy(fontSize = 17.sp),
-            color = palette.textPrimary,
-            maxLines = 1
         )
     }
 }
@@ -860,7 +1368,7 @@ private fun BackgroundLocationBanner(onOpenSettings: () -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

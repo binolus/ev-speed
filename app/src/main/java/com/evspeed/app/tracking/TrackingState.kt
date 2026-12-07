@@ -20,6 +20,8 @@ data class TrackingUiState(
     val avgSpeedKmh: Float = 0f,
     val accuracyMeters: Float? = null,
     val altitudeMeters: Double? = null,
+    val lastLat: Double? = null,
+    val lastLng: Double? = null,
     val activeStartSocPct: Int? = null,
     val activeBikeId: Long = 1L,
     val gpsSignal: GpsSignalState = GpsSignalState.SEARCHING,

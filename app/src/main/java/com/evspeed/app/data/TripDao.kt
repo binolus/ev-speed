@@ -42,6 +42,9 @@ interface TripDao {
     @Query("UPDATE trips SET startAddress = :startAddress, endAddress = :endAddress WHERE id = :tripId")
     suspend fun updateAddresses(tripId: Long, startAddress: String, endAddress: String)
 
+    @Query("UPDATE trips SET endSocPct = :endSocPct WHERE id = :tripId")
+    suspend fun updateEndSocPct(tripId: Long, endSocPct: Int)
+
     @Query("DELETE FROM trips WHERE id = :tripId")
     suspend fun deleteTripById(tripId: Long)
 

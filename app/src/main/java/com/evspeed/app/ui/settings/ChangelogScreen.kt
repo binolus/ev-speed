@@ -198,6 +198,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.0.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Yadea GT80-Style Cockpit & Landscape HUD",
+                        "Clean Portrait (40:60 Nav top / Speedo bottom) and Landscape (58:42) handlebar layouts with 10-segment battery indicator, plus centered full-screen speedometer when GMaps HUD is off."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Live Google Maps Turn-by-Turn HUD",
+                        "Reads ongoing Google Maps navigation notifications (opt-in Notification Access) to display live maneuver arrows, distance, street name, and ETA inside Cockpit."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Rider & Bike Photos + First-Run Setup",
+                        "Local avatar photo pickers for rider and motorcycle in Profile and First-Run Setup, shown in Cockpit and Garage."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "EV Analytics, Speed Heatmap & Quick Tile",
+                        "Monthly EV vs Petrol savings chart, trip speed heatmap & speed profile graph, Auto-Calibrate Wh/km, Speed & Low Battery alerts, Smart Screen Auto-Dim, Charging GPS pinning, CSV export, Quick Settings Tile, and 30-day backup reminders."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "0.4.0",
                 items = listOf(
                     ChangelogEntry(
@@ -296,6 +321,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.0.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Cockpit HUD Portrait 40:60 & Landscape Ala Yadea GT80",
+                    "Layout Kokpit bersih dengan bar baterai 10 segmen, mode Landscape stang dengan rel ikon kiri, dan speedo penuh di tengah saat GMaps HUD mati."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Live Navigasi Google Maps HUD",
+                    "Menampilkan panah belokan, jarak manuver, nama jalan, dan ETA langsung di Kokpit saat Google Maps aktif bernavigasi."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Profil & Foto Pengendara/Motor + Setup Awal",
+                    "Pilih foto lokal pengendara dan motor di menu Profil maupun panduan awal (First-Run Setup)."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Analitik EV, Heatmap Kecepatan & Quick Tile",
+                    "Ringkasan hemat vs bensin bulanan, heatmap kecepatan di peta, grafik kecepatan, Auto-Kalibrasi Wh/km, alert kecepatan & baterai rendah, Smart Auto-Dim, pin GPS charging, ekspor CSV, Quick Settings Tile, dan pengingat backup 30 hari."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "0.4.0",
             items = listOf(

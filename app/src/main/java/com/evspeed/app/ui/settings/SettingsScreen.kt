@@ -2,6 +2,7 @@ package com.evspeed.app.ui.settings
 
 import android.app.DatePickerDialog
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -47,6 +48,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,19 +58,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.evspeed.app.BuildConfig
 import com.evspeed.app.backup.BackupManager
 import com.evspeed.app.backup.BackupPayload
+import com.evspeed.app.backup.BackupReminderScheduler
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.media.AvatarStorage
+import com.evspeed.app.media.LocalAvatarImage
+import com.evspeed.app.navigation.NavigationNotificationListener
 import com.evspeed.app.service.DocUrgency
 import com.evspeed.app.service.DocumentReminderEvaluator
 import com.evspeed.app.service.DocumentType
@@ -86,6 +96,7 @@ import com.evspeed.app.update.UpdateDownloadManager
 import com.evspeed.app.update.UpdateScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -114,6 +125,59 @@ fun SettingsScreen(
     val activeBikeId = activeBike?.id ?: settings.activeBikeId
     val gpsMetersNullable by tripDao.observeTotalDistanceMetersByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = 0.0)
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var riderNameDraft by remember(settings.riderName) { mutableStateOf(settings.riderName) }
+    var notifListenerGranted by remember { mutableStateOf(NavigationNotificationListener.isEnabled(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifListenerGranted = NavigationNotificationListener.isEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val riderPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val saved = AvatarStorage.savePickedImage(
+                    context = context,
+                    sourceUri = uri,
+                    prefix = "rider",
+                    previousPath = settings.riderPhotoPath
+                )
+                if (saved != null) {
+                    AppPreferences.setRiderPhotoPath(saved)
+                }
+            }
+        }
+    }
+
+    val bikePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val targetBike = activeBike
+        if (uri != null && targetBike != null) {
+            scope.launch {
+                val saved = AvatarStorage.savePickedImage(
+                    context = context,
+                    sourceUri = uri,
+                    prefix = "bike_${targetBike.id}",
+                    previousPath = targetBike.photoPath
+                )
+                if (saved != null) {
+                    withContext(Dispatchers.IO) {
+                        bikeDao.updateBike(targetBike.copy(photoPath = saved))
+                    }
+                }
+            }
+        }
+    }
 
     val baseOdoKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
@@ -188,10 +252,142 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = strings.settingsTitle,
+            text = strings.navSettings,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary
         )
+
+        // Section 0: Rider & Motorcycle Profile with Photo (Catat Sehat Pattern)
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.riderProfileTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LocalAvatarImage(
+                        photoPath = settings.riderPhotoPath,
+                        fallbackText = settings.riderName,
+                        size = 56.dp,
+                        backgroundColor = palette.accent,
+                        textColor = Color.White
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = riderNameDraft,
+                            onValueChange = { riderNameDraft = it },
+                            label = { Text(strings.riderNameLabel) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { riderPhotoLauncher.launch("image/*") },
+                                shape = RoundedCornerShape(4.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text(strings.pickPhotoAction, style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                            }
+                            if (!settings.riderPhotoPath.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        AvatarStorage.deletePhoto(settings.riderPhotoPath)
+                                        AppPreferences.setRiderPhotoPath(null)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(strings.removePhotoAction, style = MaterialTheme.typography.labelMedium, color = palette.danger)
+                                }
+                            }
+                            if (riderNameDraft.trim().isNotEmpty() && riderNameDraft.trim() != settings.riderName) {
+                                TextButton(
+                                    onClick = { AppPreferences.setRiderName(riderNameDraft) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(strings.saveAction, style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (activeBike != null) {
+                    HorizontalDivider(color = palette.border, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LocalAvatarImage(
+                            photoPath = activeBike.photoPath,
+                            fallbackText = activeBike.name,
+                            size = 46.dp,
+                            backgroundColor = palette.background,
+                            textColor = palette.textPrimary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activeBike.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = strings.bikePhotoHint,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(
+                                onClick = { bikePhotoLauncher.launch("image/*") },
+                                shape = RoundedCornerShape(4.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text(strings.pickPhotoAction, style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                            }
+                            if (!activeBike.photoPath.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        AvatarStorage.deletePhoto(activeBike.photoPath)
+                                        scope.launch(Dispatchers.IO) {
+                                            bikeDao.updateBike(activeBike.copy(photoPath = null))
+                                        }
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = strings.removePhotoAction,
+                                        tint = palette.danger,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Section 1: Theme
         Surface(
@@ -327,9 +523,16 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            LocalAvatarImage(
+                                photoPath = bike.photoPath,
+                                fallbackText = bike.name,
+                                size = 38.dp,
+                                backgroundColor = palette.surface,
+                                textColor = palette.textPrimary
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -464,6 +667,197 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Section 4B: Google Maps HUD, Alerts & Smart Cockpit v1.0.0
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.gmapsHudTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.gmapsHudBody,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = settings.gmapsHudEnabled,
+                        onCheckedChange = { AppPreferences.setGmapsHudEnabled(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
+                    )
+                }
+
+                if (settings.gmapsHudEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (notifListenerGranted) strings.gmapsPermissionGranted else strings.gmapsPermissionMissing,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (notifListenerGranted) palette.accent else palette.warning
+                        )
+                        OutlinedButton(
+                            onClick = { NavigationNotificationListener.openSettings(context) },
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(strings.grantNotificationAccess, style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.autoCalibrateTitle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text(strings.autoCalibrateBody, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    }
+                    Switch(
+                        checked = settings.autoCalibrateWhKm,
+                        onCheckedChange = { AppPreferences.setAutoCalibrateWhKm(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.smartScreenTitle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text(strings.smartScreenBody, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    }
+                    Switch(
+                        checked = settings.smartKeepScreenOn,
+                        onCheckedChange = { AppPreferences.setSmartKeepScreenOn(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                Text(strings.speedLimitLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0, 60, 70, 80, 90).forEach { limit ->
+                        val selected = settings.speedLimitKmh == limit
+                        Button(
+                            onClick = { AppPreferences.setSpeedLimitKmh(limit) },
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) palette.accent else palette.background,
+                                contentColor = if (selected) palette.onAccent else palette.textPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            modifier = Modifier.weight(1f).height(36.dp)
+                        ) {
+                            Text(
+                                text = if (limit == 0) strings.alertOffLabel else "$limit",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = if (selected) palette.onAccent else palette.textPrimary
+                            )
+                        }
+                    }
+                }
+
+                Text(strings.lowBatteryAlertLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0, 15, 20, 25).forEach { pct ->
+                        val selected = settings.lowBatteryAlertPct == pct
+                        Button(
+                            onClick = { AppPreferences.setLowBatteryAlertPct(pct) },
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) palette.accent else palette.background,
+                                contentColor = if (selected) palette.onAccent else palette.textPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            modifier = Modifier.weight(1f).height(36.dp)
+                        ) {
+                            Text(
+                                text = if (pct == 0) strings.alertOffLabel else "$pct%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = if (selected) palette.onAccent else palette.textPrimary
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.backupReminderTitle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text(strings.backupReminderBody, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    }
+                    Switch(
+                        checked = settings.backupReminderEnabled,
+                        onCheckedChange = { enabled ->
+                            AppPreferences.setBackupReminderEnabled(enabled)
+                            BackupReminderScheduler.sync(context, enabled)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent,
+                            checkedTrackColor = palette.accent
+                        )
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { AppPreferences.setOnboardingCompleted(false) },
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.fillMaxWidth().height(40.dp)
+                ) {
+                    Text(strings.reopenOnboardingCta, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
                 }
             }
         }

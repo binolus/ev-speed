@@ -5,8 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.platform.LocalConfiguration
+import com.evspeed.app.ui.onboarding.FirstRunOnboardingDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
@@ -105,6 +118,9 @@ class MainActivity : ComponentActivity() {
 private fun EvSpeedRoot() {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -117,18 +133,34 @@ private fun EvSpeedRoot() {
         }
     }
 
+    if (!settings.onboardingCompleted) {
+        FirstRunOnboardingDialog(
+            onFinished = { AppPreferences.setOnboardingCompleted(true) }
+        )
+    }
+
     val tabs = listOf(
         NavTab(Routes.COCKPIT, strings.navCockpit, Icons.Default.Speed),
         NavTab(Routes.HISTORY, strings.navHistory, Icons.AutoMirrored.Filled.List),
         NavTab(Routes.SERVICE, strings.navService, Icons.Default.Build),
         NavTab(Routes.SETTINGS, strings.navSettings, Icons.Default.Settings)
     )
-    val showBottomBar = tabs.any { it.route == currentRoute }
+    val showTopLevelNav = tabs.any { it.route == currentRoute }
+
+    val navigateToTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
-            if (showBottomBar) {
+            if (showTopLevelNav && !isLandscape) {
                 Column {
                     HorizontalDivider(color = palette.border, thickness = 1.dp)
                     NavigationBar(
@@ -140,15 +172,7 @@ private fun EvSpeedRoot() {
                             val selected = currentRoute == tab.route
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab.route) },
                                 icon = {
                                     Icon(imageVector = tab.icon, contentDescription = tab.label)
                                 },
@@ -167,54 +191,81 @@ private fun EvSpeedRoot() {
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.COCKPIT,
-            modifier = Modifier.padding(innerPadding)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) {
-            composable(Routes.COCKPIT) {
-                CockpitScreen()
+            if (showTopLevelNav && isLandscape) {
+                NavigationRail(
+                    containerColor = palette.surface,
+                    contentColor = palette.textPrimary,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(60.dp)
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navigateToTab(tab.route) },
+                            icon = {
+                                Icon(imageVector = tab.icon, contentDescription = tab.label)
+                            },
+                            alwaysShowLabel = false,
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = palette.accent,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = palette.textSecondary
+                            )
+                        )
+                    }
+                }
+                VerticalDivider(color = palette.border, thickness = 1.dp)
             }
-            composable(Routes.HISTORY) {
-                HistoryScreen(
-                    onOpenTrip = { tripId ->
-                        navController.navigate(Routes.detail(tripId))
-                    },
-                    onGoToCockpit = {
-                        navController.navigate(Routes.COCKPIT) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.COCKPIT
+                ) {
+                    composable(Routes.COCKPIT) {
+                        CockpitScreen()
+                    }
+                    composable(Routes.HISTORY) {
+                        HistoryScreen(
+                            onOpenTrip = { tripId ->
+                                navController.navigate(Routes.detail(tripId))
+                            },
+                            onGoToCockpit = { navigateToTab(Routes.COCKPIT) }
+                        )
+                    }
+                    composable(Routes.SERVICE) {
+                        ServiceScreen()
+                    }
+                    composable(Routes.SETTINGS) {
+                        SettingsScreen(
+                            onOpenChangelog = {
+                                navController.navigate(Routes.CHANGELOG)
                             }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        )
                     }
-                )
-            }
-            composable(Routes.SERVICE) {
-                ServiceScreen()
-            }
-            composable(Routes.SETTINGS) {
-                SettingsScreen(
-                    onOpenChangelog = {
-                        navController.navigate(Routes.CHANGELOG)
+                    composable(Routes.CHANGELOG) {
+                        ChangelogScreen(
+                            onBack = { navController.popBackStack() }
+                        )
                     }
-                )
-            }
-            composable(Routes.CHANGELOG) {
-                ChangelogScreen(
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable(
-                route = Routes.DETAIL,
-                arguments = listOf(navArgument("tripId") { type = NavType.LongType })
-            ) { entry ->
-                val tripId = entry.arguments?.getLong("tripId") ?: return@composable
-                TripDetailScreen(
-                    tripId = tripId,
-                    onBack = { navController.popBackStack() }
-                )
+                    composable(
+                        route = Routes.DETAIL,
+                        arguments = listOf(navArgument("tripId") { type = NavType.LongType })
+                    ) { entry ->
+                        val tripId = entry.arguments?.getLong("tripId") ?: return@composable
+                        TripDetailScreen(
+                            tripId = tripId,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                }
             }
         }
     }
