@@ -1,0 +1,41 @@
+package com.evspeed.app.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TripDao {
+
+    @Query("SELECT * FROM trips ORDER BY startedAtMillis DESC")
+    fun observeAllTrips(): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips ORDER BY startedAtMillis DESC")
+    suspend fun getAllTripsOnce(): List<TripEntity>
+
+    @Query("SELECT SUM(distanceMeters) FROM trips")
+    fun observeTotalDistanceMeters(): Flow<Double?>
+
+    @Query("SELECT SUM(distanceMeters) FROM trips")
+    suspend fun getTotalDistanceMetersOnce(): Double?
+
+    @Query("SELECT * FROM trips WHERE id = :tripId LIMIT 1")
+    fun observeTripById(tripId: Long): Flow<TripEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrip(trip: TripEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrips(trips: List<TripEntity>)
+
+    @Query("UPDATE trips SET startAddress = :startAddress, endAddress = :endAddress WHERE id = :tripId")
+    suspend fun updateAddresses(tripId: Long, startAddress: String, endAddress: String)
+
+    @Query("DELETE FROM trips WHERE id = :tripId")
+    suspend fun deleteTripById(tripId: Long)
+
+    @Query("DELETE FROM trips")
+    suspend fun clearAllTrips()
+}

@@ -1,0 +1,23 @@
+package com.evspeed.app.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "trips")
+data class TripEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val distanceMeters: Double,
+    val durationMillis: Long,
+    val avgSpeedKmh: Float,
+    val topSpeedKmh: Float,
+    val startLat: Double,
+    val startLng: Double,
+    val endLat: Double,
+    val endLng: Double,
+    val startAddress: String,
+    val endAddress: String,
+    val routeJson: String
+)

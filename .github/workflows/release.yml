@@ -1,0 +1,163 @@
+name: Build & Release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_draft_release:
+        description: 'Buat Draft GitHub Release (khusus jika dijalankan pada tag v*)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+    env:
+      EXPECTED_CERT_SHA256: 862fd8c0834b422ac8fb1096eac14ba98c1444ecb3384861a09ab6164a059a9f
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version tag
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Detected version tag: ${TAG}"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          SDKMGR="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses > /dev/null || true
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Configure release signing keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Missing Android signing secrets."
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/evspeed_release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          cat > keystore.properties <<EOF
+          storeFile=${KEYSTORE_PATH}
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+          chmod 600 keystore.properties
+
+      - name: Build signed release APK
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK signature and compute SHA-256
+        id: apks
+        shell: bash
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          OUT_DIR="${RUNNER_TEMP}/release_apks"
+          mkdir -p "$OUT_DIR"
+
+          OUT_APK="${OUT_DIR}/EVSpeed-${TAG}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT_APK"
+
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$OUT_APK")
+          echo "$CERT_OUT" | grep -i "SHA-256"
+          if ! echo "$CERT_OUT" | grep -qi "$EXPECTED_CERT_SHA256"; then
+            echo "::error::APK signing certificate mismatch for $OUT_APK"
+            exit 1
+          fi
+
+          APK_SHA=$(sha256sum "$OUT_APK" | awk '{print toupper($1)}')
+          APK_MB=$(awk -v b="$(stat -c%s "$OUT_APK")" 'BEGIN { printf "%.1f", b / 1048576 }')
+          echo "${APK_SHA}  $(basename "$OUT_APK")" > "${OUT_DIR}/SHA256SUMS.txt"
+
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          echo "out_apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha=${APK_SHA}" >> "$GITHUB_OUTPUT"
+          echo "apk_mb=${APK_MB}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EVSpeed-${{ steps.version.outputs.tag }}-apk
+          path: ${{ steps.apks.outputs.out_dir }}/*
+          retention-days: 14
+
+      - name: Create Draft GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_draft_release == true && startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          OUT_APK: ${{ steps.apks.outputs.out_apk }}
+          APK_SHA: ${{ steps.apks.outputs.apk_sha }}
+          APK_MB: ${{ steps.apks.outputs.apk_mb }}
+        run: |
+          NOTES_FILE="${RUNNER_TEMP}/release_notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ### Perubahan
+          - (Lengkapi catatan perubahan sebelum klik **Publish release**.)
+
+          ### Unduhan APK
+          - \`EVSpeed-${TAG}-release.apk\` (~${APK_MB} MB)
+
+          ### SHA-256
+          - \`EVSpeed-${TAG}-release.apk\`: \`${APK_SHA}\`
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT_APK" --clobber
+          else
+            gh release create "$TAG" "$OUT_APK" \
+              --title "$TAG" \
+              --notes-file "$NOTES_FILE" \
+              --draft
+          fi
+
+      - name: Cleanup signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -f keystore.properties "${RUNNER_TEMP}/evspeed_release.jks"

@@ -1,0 +1,61 @@
+package com.evspeed.app.ui
+
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object Formatters {
+
+    fun formatSpeedInt(speedKmh: Float): String {
+        val safe = if (speedKmh.isFinite() && speedKmh >= 0f) speedKmh else 0f
+        return String.format(Locale.US, "%.0f", safe)
+    }
+
+    fun formatSpeedOneDecimal(speedKmh: Float): String {
+        val safe = if (speedKmh.isFinite() && speedKmh >= 0f) speedKmh else 0f
+        return String.format(Locale.US, "%.1f", safe)
+    }
+
+    fun formatDistanceKm(distanceMeters: Double): String {
+        val km = (distanceMeters / 1000.0).coerceAtLeast(0.0)
+        return String.format(Locale.US, "%.2f", km)
+    }
+
+    fun formatOdometerKm(km: Double): String {
+        val safe = if (km.isFinite() && km >= 0.0) km else 0.0
+        return String.format(Locale.US, "%.1f", safe)
+    }
+
+    fun formatDuration(durationMillis: Long): String {
+        val totalSeconds = (durationMillis / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    fun formatDateTime(timestampMillis: Long): String {
+        val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID"))
+        return formatter.format(Date(timestampMillis))
+    }
+
+    fun formatDateOnly(timestampMillis: Long): String {
+        val formatter = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID"))
+        return formatter.format(Date(timestampMillis))
+    }
+
+    fun formatTimeOnly(timestampMillis: Long): String {
+        val formatter = SimpleDateFormat("HH:mm", Locale("id", "ID"))
+        return formatter.format(Date(timestampMillis))
+    }
+
+    fun formatRupiah(amount: Long): String {
+        val nf = NumberFormat.getNumberInstance(Locale("id", "ID"))
+        return "Rp ${nf.format(amount.coerceAtLeast(0L))}"
+    }
+}

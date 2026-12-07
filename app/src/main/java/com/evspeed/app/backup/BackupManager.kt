@@ -1,0 +1,101 @@
+package com.evspeed.app.backup
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import com.evspeed.app.BuildConfig
+import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class BackupSummary(
+    val tripCount: Int,
+    val serviceItemCount: Int,
+    val serviceLogCount: Int
+)
+
+object BackupManager {
+
+    suspend fun exportToUri(context: Context, uri: Uri): BackupSummary {
+        return withContext(Dispatchers.IO) {
+            AppPreferences.init(context)
+            val db = AppDatabase.getInstance(context)
+            val settings = AppPreferences.settings.value
+
+            val trips = db.tripDao().getAllTripsOnce()
+            val items = db.serviceDao().getAllItemsOnce()
+            val logs = db.serviceDao().getAllLogsOnce()
+
+            val payload = BackupPayload(
+                exportedAtMillis = System.currentTimeMillis(),
+                appVersion = BuildConfig.VERSION_NAME,
+                baseOdometerKm = settings.baseOdometerKm,
+                isDarkTheme = settings.isDarkTheme,
+                githubRepo = settings.githubRepo,
+                trips = trips,
+                serviceItems = items,
+                serviceLogs = logs
+            )
+            val json = BackupCodec.encode(payload)
+
+            val outStream = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Tidak dapat menulis ke lokasi file yang dipilih.")
+            outStream.use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            }
+
+            BackupSummary(
+                tripCount = trips.size,
+                serviceItemCount = items.size,
+                serviceLogCount = logs.size
+            )
+        }
+    }
+
+    suspend fun parseFromUri(context: Context, uri: Uri): BackupPayload {
+        return withContext(Dispatchers.IO) {
+            val inStream = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Tidak dapat membuka file backup yang dipilih.")
+            val raw = inStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            BackupCodec.decode(raw)
+        }
+    }
+
+    suspend fun restorePayload(context: Context, payload: BackupPayload): BackupSummary {
+        return withContext(Dispatchers.IO) {
+            AppPreferences.init(context)
+            val db = AppDatabase.getInstance(context)
+            val tripDao = db.tripDao()
+            val serviceDao = db.serviceDao()
+
+            db.withTransaction {
+                tripDao.clearAllTrips()
+                serviceDao.clearAllItems()
+                serviceDao.clearAllLogs()
+
+                if (payload.trips.isNotEmpty()) {
+                    tripDao.insertTrips(payload.trips)
+                }
+                if (payload.serviceItems.isNotEmpty()) {
+                    serviceDao.insertItems(payload.serviceItems)
+                }
+                if (payload.serviceLogs.isNotEmpty()) {
+                    serviceDao.insertLogs(payload.serviceLogs)
+                }
+            }
+
+            AppPreferences.setBaseOdometerKm(payload.baseOdometerKm)
+            AppPreferences.setDarkTheme(payload.isDarkTheme)
+            AppPreferences.setGithubRepo(payload.githubRepo)
+            AppPreferences.markEvItemsSeeded()
+
+            BackupSummary(
+                tripCount = payload.trips.size,
+                serviceItemCount = payload.serviceItems.size,
+                serviceLogCount = payload.serviceLogs.size
+            )
+        }
+    }
+}
