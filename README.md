@@ -10,6 +10,9 @@
 </p>
 
 <p align="center">
+  <a href="https://binolus.github.io/ev-speed/">
+    <img src="https://img.shields.io/badge/Website-binolus.github.io%2Fev--speed-3E6AE1?style=for-the-badge" alt="Official Landing Page" />
+  </a>
   <a href="https://github.com/binolus/ev-speed/releases/latest">
     <img src="https://img.shields.io/github/v/release/binolus/ev-speed?label=Download%20APK&color=3E6AE1&style=for-the-badge" alt="Download Latest APK" />
   </a>

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EV Speed: Offline GPS Speedometer &amp; Logbook for Electric Motorcycles</title>
+  <meta name="description" content="Private, offline-first Android GPS speedometer, Yadea GT80-style Portrait &amp; Landscape HUD, live Google Maps turn-by-turn overlay, multi-motor garage, and EV maintenance logbook." />
+  <meta property="og:title" content="EV Speed for Android" />
+  <meta property="og:description" content="GPS speedometer, Google Maps turn-by-turn HUD, multi-motor garage, and EV maintenance tracker. 100% offline with zero ads." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="EV Speed home">
+        <img src="logo.svg" alt="" width="34" height="34" class="brand-icon" />
+        <span>EV SPEED</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#maintenance">EV Service</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/binolus/ev-speed" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="header-actions">
+        <button
+          id="theme-toggle"
+          type="button"
+          class="icon-btn"
+          aria-label="Toggle Carbon Dark / Tesla White theme"
+          title="Switch Carbon Dark / Tesla White"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+        </button>
+
+        <a
+          class="btn btn-primary btn-sm js-apk-link"
+          href="https://github.com/binolus/ev-speed/releases/latest"
+          rel="noopener"
+        >Download APK</a>
+
+        <button
+          id="menu-toggle"
+          type="button"
+          class="menu-toggle"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Open navigation menu"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="container mobile-nav-inner">
+        <a href="#features">Features</a>
+        <a href="#maintenance">EV Service</a>
+        <a href="#install">How to Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/binolus/ev-speed" rel="noopener">GitHub Repository</a>
+        <a
+          class="btn btn-primary js-apk-link"
+          href="https://github.com/binolus/ev-speed/releases/latest"
+          rel="noopener"
+        >Download Latest APK</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow">
+            <span class="status-dot" aria-hidden="true"></span>
+            Android 8.0+ | 100% Offline | Open Source (GPLv3)
+          </p>
+          <h1>True GPS cockpit and logbook built for electric motorcycles.</h1>
+          <p class="hero-lead">
+            Turn your phone into a glare-ready Yadea GT80-style handlebar HUD with live Google Maps turn arrows, segmented battery range estimation, multi-bike odometers, and zero server tracking.
+          </p>
+
+          <div class="hero-cta">
+            <a
+              class="btn btn-primary js-apk-link"
+              href="https://github.com/binolus/ev-speed/releases/latest"
+              rel="noopener"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="m7 10 5 5 5-5"></path>
+                <path d="M5 20h14"></path>
+              </svg>
+              <span class="js-apk-label">Download Android APK</span>
+            </a>
+            <a class="btn btn-secondary" href="#install">Installation Guide</a>
+          </div>
+
+          <p id="release-meta" class="release-meta tnum" aria-live="polite">
+            Signed APK from GitHub Releases | Free, zero ads, zero accounts
+          </p>
+
+          <ul class="trust-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span>Portrait 40:60 &amp; Landscape HUD</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span>Live Google Maps Turn-by-Turn</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span>Multi-Motor Garage &amp; EV Service</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span>.json Backup, .gpx &amp; .csv Export</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="preview-panel" aria-label="Interactive EV Speed cockpit preview">
+          <div class="preview-toolbar">
+            <div class="segmented" role="group" aria-label="Orientation toggle">
+              <button id="hud-portrait-btn" type="button" aria-pressed="true">Portrait</button>
+              <button id="hud-landscape-btn" type="button" aria-pressed="false">Landscape</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Google Maps HUD toggle">
+              <button id="hud-gmaps-on-btn" type="button" aria-pressed="true">GMaps HUD On</button>
+              <button id="hud-gmaps-off-btn" type="button" aria-pressed="false">Speedo Only</button>
+            </div>
+          </div>
+
+          <div id="hud-frame" class="hud-frame">
+            <div class="hud-header">
+              <div class="hud-brand">
+                <span class="hud-brand-title">EV SPEED</span>
+                <span class="hud-brand-bike">Alva Cervo</span>
+              </div>
+              <span class="hud-chip tnum">REC | GPS 4m</span>
+            </div>
+
+            <div id="hud-body" class="hud-body has-nav">
+              <div id="hud-nav-block" class="hud-nav">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <path d="M9 20V9a2 2 0 0 1 2-2h7"></path>
+                  <polyline points="15 3 19 7 15 11"></polyline>
+                </svg>
+                <div class="hud-nav-dist tnum">300 m</div>
+                <div class="hud-nav-street">Turn right onto Jl. Dago</div>
+                <div class="hud-nav-meta tnum">4.8 km | ETA 15:18</div>
+              </div>
+
+              <div class="hud-speed-wrap">
+                <div class="hud-speed-val tnum">64</div>
+                <div class="hud-speed-unit">km/h</div>
+              </div>
+            </div>
+
+            <div class="hud-footer">
+              <div class="hud-trip-row">
+                <span class="tnum">TRIP <strong class="hud-trip-val">12.4</strong> km</span>
+                <span class="hud-range tnum">Est. Range ~108 km</span>
+              </div>
+              <div class="battery-bar">
+                <div class="battery-segments" aria-label="Battery 74 percent">
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg filled"></span>
+                  <span class="battery-seg"></span>
+                  <span class="battery-seg"></span>
+                  <span class="battery-seg"></span>
+                </div>
+                <span class="battery-pct tnum">74%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built for handlebar visibility and daily EV ownership</h2>
+          <p>Every screen avoids decorative clutter so you can check speed, turn arrows, and maintenance status in a fraction of a second.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Yadea GT80 Portrait &amp; Landscape HUD</h3>
+            <p>Splits Portrait 40:60 with navigation above and giant speed numerals below, or switches to a 58:42 Landscape cockpit with a slim icon rail. Turning navigation off centers the speedometer full-screen.</p>
+          </article>
+
+          <article class="card">
+            <h3>Live Google Maps Turn-by-Turn</h3>
+            <p>Reads active navigation notifications strictly from Google Maps to display maneuver arrows, remaining distance, street names, and ETA right inside EV Speed with zero paid API keys.</p>
+          </article>
+
+          <article class="card">
+            <h3>Auto-Pause &amp; Audio/Haptic Alerts</h3>
+            <p>Stops trip timers automatically at traffic lights (5s to 30s threshold), dims the display while waiting to save phone battery, and alerts on configurable speed limits or low SOC.</p>
+          </article>
+
+          <article class="card">
+            <h3>Multi-Motor Garage &amp; Profile</h3>
+            <p>Keep separate odometers, battery pack specs (Voltage, Ah, Wh/km), STNK/plate/SIM expiry reminders, speedo calibration, and ride histories per electric motorcycle alongside your rider avatar.</p>
+          </article>
+
+          <article class="card">
+            <h3>Speed Heatmap &amp; EV Savings</h3>
+            <p>Inspect color-coded OpenStreetMap routes, Canvas speed charts, post-trip real Wh/km baseline calibration, and monthly electricity cost savings compared to petrol bikes.</p>
+          </article>
+
+          <article class="card">
+            <h3>Offline Backups, GPX, CSV &amp; Updater</h3>
+            <p>Store everything locally in Room with 30-day .json backup reminders, export .gpx 1.1 tracks, share .csv logs for Excel/Sheets, and update APKs directly via GitHub Releases.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="maintenance" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>EV-specific component intervals</h2>
+          <p>No engine oil, spark plugs, or air filters. EV Speed seeds 8 electric motorcycle components tied to real GPS kilometers (all editable or bilingual on the fly).</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Distance Interval</th>
+                <th>Time Interval</th>
+                <th>Default Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Front Brake Pads</strong></td>
+                <td class="tnum">6,000 km</td>
+                <td class="tnum">180 days</td>
+                <td>Inspect pad thickness and rotor wear</td>
+              </tr>
+              <tr>
+                <td><strong>Rear Brake Pads</strong></td>
+                <td class="tnum">6,000 km</td>
+                <td class="tnum">180 days</td>
+                <td>Inspect pad or drum shoe wear</td>
+              </tr>
+              <tr>
+                <td><strong>Brake Fluid</strong></td>
+                <td class="tnum">12,000 km</td>
+                <td class="tnum">365 days</td>
+                <td>Flush DOT 3 / DOT 4 periodically</td>
+              </tr>
+              <tr>
+                <td><strong>Tires &amp; Pressure</strong></td>
+                <td class="tnum">1,000 km</td>
+                <td class="tnum">30 days</td>
+                <td>Check PSI pressure and tread wear</td>
+              </tr>
+              <tr>
+                <td><strong>Wheel &amp; Steering Bearings</strong></td>
+                <td class="tnum">10,000 km</td>
+                <td class="tnum">365 days</td>
+                <td>Check wheel play or steering noise</td>
+              </tr>
+              <tr>
+                <td><strong>Suspension &amp; Chassis</strong></td>
+                <td class="tnum">12,000 km</td>
+                <td class="tnum">365 days</td>
+                <td>Inspect fork seals and rear damping</td>
+              </tr>
+              <tr>
+                <td><strong>V-Belt / Chain (Mid-Drive)</strong></td>
+                <td class="tnum">8,000 km</td>
+                <td class="tnum">240 days</td>
+                <td>Inspect tension (optional for hub motors)</td>
+              </tr>
+              <tr>
+                <td><strong>Electrical &amp; Controller</strong></td>
+                <td class="tnum">10,000 km</td>
+                <td class="tnum">180 days</td>
+                <td>Inspect battery plugs, MCB, and controller</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install in under two minutes</h2>
+          <p>Requires Android 8.0 or newer. Your rides and logs remain intact across every future APK update.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="card">
+            <span class="step-num tnum">1</span>
+            <h3>Download the signed APK</h3>
+            <p>Tap Download APK above to fetch the latest signed release directly from GitHub Releases.</p>
+          </div>
+          <div class="card">
+            <span class="step-num tnum">2</span>
+            <h3>Complete first-run setup</h3>
+            <p>Open the APK, allow unknown app installation if prompted, then enter your rider name, photo, bike name, and battery V/Ah.</p>
+          </div>
+          <div class="card">
+            <span class="step-num tnum">3</span>
+            <h3>Grant location (and HUD access)</h3>
+            <p>Allow Precise Location for GPS telemetry. Optionally grant Notification Access if you want live Google Maps arrows in Cockpit.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Frequently asked questions</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Does EV Speed collect data or require an account?</summary>
+            <p>No. Routes, bike profiles, charging logs, and photos live strictly inside your Android storage. Network calls are used only for OpenStreetMap tiles, address lookup, and checking GitHub Releases for app updates.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>How does the Live Google Maps HUD work safely?</summary>
+            <p>EV Speed uses Android NotificationListenerService strictly filtered to package com.google.android.apps.maps. It ignores messages and notifications from every other app.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Will updating the APK erase my trips or garage?</summary>
+            <p>No. Every release is signed with the same release keystore, so installing a new version in place or via the built-in updater keeps all Room data intact.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do I get accurate Wh/km range estimates?</summary>
+            <p>After recording any trip over 1 km with a starting battery percentage, open the Trip Detail screen, adjust the ending battery slider to match your bike dashboard, and tap Update Wh/km.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>EV Speed | GPLv3 Open Source | Built for electric motorcycle riders</span>
+      <div class="footer-links">
+        <a href="https://github.com/binolus/ev-speed" rel="noopener">Source Code</a>
+        <a href="https://github.com/binolus/ev-speed/releases/latest" rel="noopener">Releases</a>
+        <a href="https://github.com/binolus/ev-speed/blob/main/ROADMAP.md" rel="noopener">Roadmap</a>
+        <a href="https://github.com/binolus/ev-speed/blob/main/DESIGN.md" rel="noopener">Design Spec</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
