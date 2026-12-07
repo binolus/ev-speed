@@ -158,27 +158,6 @@ fun SettingsScreen(
         }
     }
 
-    val bikePhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        val targetBike = activeBike
-        if (uri != null && targetBike != null) {
-            scope.launch {
-                val saved = AvatarStorage.savePickedImage(
-                    context = context,
-                    sourceUri = uri,
-                    prefix = "bike_${targetBike.id}",
-                    previousPath = targetBike.photoPath
-                )
-                if (saved != null) {
-                    withContext(Dispatchers.IO) {
-                        bikeDao.updateBike(targetBike.copy(photoPath = saved))
-                    }
-                }
-            }
-        }
-    }
-
     val baseOdoKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
     val totalOdoKm = baseOdoKm + gpsKm
@@ -334,55 +313,28 @@ fun SettingsScreen(
                     HorizontalDivider(color = palette.border, thickness = 1.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LocalAvatarImage(
-                            photoPath = activeBike.photoPath,
-                            fallbackText = activeBike.name,
-                            size = 46.dp,
-                            backgroundColor = palette.background,
-                            textColor = palette.textPrimary
-                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = activeBike.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.textPrimary
                             )
+                            val bikeSub = buildList {
+                                if (activeBike.plateNumber.isNotBlank()) add(activeBike.plateNumber)
+                                add("${activeBike.batteryVoltage.roundToInt()}V ${activeBike.batteryAh.roundToInt()}Ah")
+                                add("${activeBike.avgWhPerKm.roundToInt()} Wh/km")
+                            }.joinToString(" · ")
                             Text(
-                                text = strings.bikePhotoHint,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = bikeSub,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = palette.textSecondary
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlinedButton(
-                                onClick = { bikePhotoLauncher.launch("image/*") },
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text(strings.pickPhotoAction, style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                            }
-                            if (!activeBike.photoPath.isNullOrBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        AvatarStorage.deletePhoto(activeBike.photoPath)
-                                        scope.launch(Dispatchers.IO) {
-                                            bikeDao.updateBike(activeBike.copy(photoPath = null))
-                                        }
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = strings.removePhotoAction,
-                                        tint = palette.danger,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                        TextButton(onClick = { bikeToEdit = activeBike }) {
+                            Text(strings.changeAction, color = palette.accent)
                         }
                     }
                 }
@@ -523,16 +475,9 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            LocalAvatarImage(
-                                photoPath = bike.photoPath,
-                                fallbackText = bike.name,
-                                size = 38.dp,
-                                backgroundColor = palette.surface,
-                                textColor = palette.textPrimary
-                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),

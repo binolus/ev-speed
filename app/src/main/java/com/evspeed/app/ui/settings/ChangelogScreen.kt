@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -65,8 +66,10 @@ fun ChangelogScreen(onBack: () -> Unit) {
 
     Scaffold(
         containerColor = palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
                         text = strings.changelogTitle,
@@ -198,6 +201,26 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.0.1",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Centered Cockpit Speedometer & Clean Header",
+                        "Moved km/h label below the giant speed numerals so digits sit dead-center, and restored a clean top-left EV SPEED + bike name header."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Circular Rider Photo & Editable Active Bike",
+                        "Changed rider profile photo to circular, removed unnecessary motorcycle photos, and added an Edit button on the active bike card."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Trip Detail Top Inset Spacing",
+                        "Removed duplicate status-bar top insets in Trip Detail and Changelog screens."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.0.0",
                 items = listOf(
                     ChangelogEntry(
@@ -321,6 +344,26 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.0.1",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Angka Speedo Kokpit Presisi di Tengah",
+                    "Label km/j dipindah ke bawah angka kecepatan agar angka besar benar-benar simetris di tengah, plus pojok kiri atas Kokpit kembali rapi."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Foto Profil Bulat & Edit Motor Aktif",
+                    "Avatar profil pengendara diubah menjadi bulat, foto motor dihilangkan, dan kartu motor aktif di menu Profil sekarang bisa langsung diedit."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Jarak Atas Halaman Detail Rute",
+                    "Memperbaiki padding status bar ganda di halaman Detail Rute dan Catatan Rilis agar posisi peta tidak turun terlalu jauh."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.0.0",
             items = listOf(

@@ -71,7 +71,6 @@ fun FirstRunOnboardingDialog(
     var riderName by remember { mutableStateOf(initSettings.riderName) }
     var riderPhotoPath by remember { mutableStateOf(initSettings.riderPhotoPath) }
     var bikeName by remember { mutableStateOf("") }
-    var bikePhotoPath by remember { mutableStateOf<String?>(null) }
 
     var voltageText by remember { mutableStateOf(initSettings.batteryVoltage.toString()) }
     var ahText by remember { mutableStateOf(initSettings.batteryAh.toString()) }
@@ -92,7 +91,6 @@ fun FirstRunOnboardingDialog(
         if (loaded != null) {
             activeBike = loaded
             bikeName = loaded.name
-            bikePhotoPath = loaded.photoPath
             voltageText = loaded.batteryVoltage.toString()
             ahText = loaded.batteryAh.toString()
             whKmText = loaded.avgWhPerKm.toString()
@@ -115,24 +113,6 @@ fun FirstRunOnboardingDialog(
                 )
                 if (saved != null) {
                     riderPhotoPath = saved
-                }
-            }
-        }
-    }
-
-    val bikePhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                val saved = AvatarStorage.savePickedImage(
-                    context = context,
-                    sourceUri = uri,
-                    prefix = "bike",
-                    previousPath = bikePhotoPath
-                )
-                if (saved != null) {
-                    bikePhotoPath = saved
                 }
             }
         }
@@ -219,44 +199,6 @@ fun FirstRunOnboardingDialog(
                         )
 
                         HorizontalDivider(color = palette.border)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            LocalAvatarImage(
-                                photoPath = bikePhotoPath,
-                                fallbackText = bikeName,
-                                size = 56.dp,
-                                backgroundColor = palette.background,
-                                textColor = palette.textPrimary
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = strings.bikePhotoHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = { bikePhotoLauncher.launch("image/*") },
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(strings.pickPhotoAction)
-                                    }
-                                    if (!bikePhotoPath.isNullOrBlank()) {
-                                        TextButton(
-                                            onClick = {
-                                                AvatarStorage.deletePhoto(bikePhotoPath)
-                                                bikePhotoPath = null
-                                            }
-                                        ) {
-                                            Text(strings.removePhotoAction, color = palette.danger)
-                                        }
-                                    }
-                                }
-                            }
-                        }
 
                         OutlinedTextField(
                             value = bikeName,
@@ -392,8 +334,7 @@ fun FirstRunOnboardingDialog(
                                             batteryVoltage = v,
                                             batteryAh = ah,
                                             avgWhPerKm = whKm,
-                                            baseOdometerKm = odo,
-                                            photoPath = bikePhotoPath
+                                            baseOdometerKm = odo
                                         )
                                     )
                                 }

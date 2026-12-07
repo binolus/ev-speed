@@ -84,7 +84,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
-import com.evspeed.app.media.LocalAvatarImage
 import com.evspeed.app.navigation.ManeuverDirection
 import com.evspeed.app.navigation.NavigationHudRepository
 import com.evspeed.app.navigation.NavigationHudState
@@ -617,47 +616,38 @@ private fun CockpitHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .clickable(enabled = canSwitchBike) { onSwitchBike() }
         ) {
+            Text(
+                text = "EV SPEED",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 2.4.sp
+                ),
+                color = palette.textPrimary
+            )
             if (activeBike != null) {
-                LocalAvatarImage(
-                    photoPath = activeBike.photoPath,
-                    fallbackText = activeBike.name,
-                    size = 28.dp,
-                    backgroundColor = palette.surface,
-                    textColor = palette.textPrimary
-                )
-                Text(
-                    text = activeBike.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (canSwitchBike) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = strings.switchBikeTitle,
-                        tint = palette.accent,
-                        modifier = Modifier.size(18.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = activeBike.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (canSwitchBike) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = strings.switchBikeTitle,
+                            tint = palette.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-            } else {
-                Text(
-                    text = "EV SPEED",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 2.4.sp
-                    ),
-                    color = palette.textPrimary
-                )
             }
         }
 
@@ -710,31 +700,31 @@ private fun HeroSpeedReadout(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = Formatters.formatSpeedInt(speedKmh),
-                style = TabularHeroStyle.copy(
-                    fontSize = fontSize,
-                    lineHeight = fontSize
-                ),
-                color = if (isOverSpeed) palette.danger else palette.textPrimary,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = strings.speedUnit,
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.textSecondary,
-                modifier = Modifier.padding(bottom = 14.dp)
-            )
-        }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = Formatters.formatSpeedInt(speedKmh),
+            style = TabularHeroStyle.copy(
+                fontSize = fontSize,
+                lineHeight = fontSize
+            ),
+            color = if (isOverSpeed) palette.danger else palette.textPrimary,
+            maxLines = 1
+        )
+        Text(
+            text = strings.speedUnit,
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.textSecondary
+        )
         if (panelEstimateKmh != null && deviationPct != null) {
             val sign = if (deviationPct >= 0f) "+" else ""
             Text(
                 text = "${strings.panelSpeedApproxPrefix} ${Formatters.formatSpeedInt(panelEstimateKmh)} ${strings.speedUnit} ($sign${deviationPct.roundToInt()}%)",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = palette.textSecondary
+                color = palette.textSecondary,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
     }
@@ -1211,16 +1201,9 @@ private fun BikePickerDialog(
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            LocalAvatarImage(
-                                photoPath = bike.photoPath,
-                                fallbackText = bike.name,
-                                size = 34.dp,
-                                backgroundColor = palette.surface,
-                                textColor = palette.textPrimary
-                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = bike.name,
