@@ -84,3 +84,10 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Distance-Weighted EMA `Wh/km` Calibration:** Replace single-trip overwrite in Post-Trip Sync and Trip Detail calibration with a distance-weighted Exponential Moving Average (`newBaseline = (1 - alpha) * oldBaseline + alpha * tripWhKm`, with `alpha` scaled by trip distance) so `Wh/km` converges smoothly across trips; use plain user-friendly UI labels without technical jargon.
 - **History Tab Redesign (Option 1):** Group daily trips into bordered cards, replace verbose dual-line addresses with `Trip #N · HH:mm` plus a compact 1-line destination (`Ke ...` / `To ...`), unify the `Riwayat | Analitik` segmented control, move the summary card into the scrollable list, and display duration, top speed, and battery `%` as clean metric chips.
 - **Analytics Weekly Chart Label Polish:** Rename the weekly bar chart title to `"4 Minggu Terakhir"` / `"Last 4 Weeks"` so it no longer duplicates the monthly distance stat card above it, and align week labels cleanly under a subtle baseline axis.
+
+---
+
+## v1.2.0 (Completed): Vela Maps HUD, Trip Detail Sync Fixes & History Avg Speed
+- **Vela Maps (`app.vela`) Live HUD Support:** Extended `NavigationNotificationListener` and notification parser to support Vela Maps (for AARE / de-Googled Android setups) alongside Google Maps.
+- **Trip Detail Battery & Odometer Editing Fixes:** Added `-` / `+` 1% stepper controls and an always-visible save button on Trip Detail battery calibration (handling `86% -> 86%` zero-drop cases), plus direct Total EV Odometer editing from Trip Detail.
+- **Average Speed in History Trip List:** Switched the History trip row metric chip from `Top` speed to `Avg` speed.

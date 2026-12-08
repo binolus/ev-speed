@@ -598,7 +598,7 @@ private fun TripRowItem(
                 textColor = palette.textSecondary
             )
             HistoryMetricChip(
-                text = "${strings.topShortLabel} ${Formatters.formatSpeedInt(trip.topSpeedKmh)} ${strings.speedUnit}",
+                text = "${strings.avgShortLabel} ${Formatters.formatSpeedInt(trip.avgSpeedKmh)} ${strings.speedUnit}",
                 textColor = palette.textSecondary
             )
             if (trip.startSocPct != null && trip.endSocPct != null) {

@@ -15,37 +15,43 @@ import androidx.core.app.NotificationManagerCompat
 
 class NavigationNotificationListener : NotificationListenerService() {
 
+    @Volatile
+    private var activeSourcePackage: String? = null
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         runCatching {
-            val gmapsSbn = activeNotifications?.firstOrNull { isGoogleMapsNav(it) }
-            if (gmapsSbn != null) {
-                handleMapsNotification(gmapsSbn)
+            val navSbn = activeNotifications?.firstOrNull { isSupportedNavNotification(it) }
+            if (navSbn != null) {
+                handleNavNotification(navSbn)
             }
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
-        if (!isGoogleMapsNav(notification)) return
-        handleMapsNotification(notification)
+        if (!isSupportedNavNotification(notification)) return
+        handleNavNotification(notification)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
-        if (notification.packageName != GMAPS_PACKAGE) return
-        NavigationHudRepository.clear()
+        if (notification.packageName !in SUPPORTED_NAV_PACKAGES) return
+        if (activeSourcePackage == null || activeSourcePackage == notification.packageName) {
+            activeSourcePackage = null
+            NavigationHudRepository.clear()
+        }
     }
 
-    private fun isGoogleMapsNav(sbn: StatusBarNotification): Boolean {
-        if (sbn.packageName != GMAPS_PACKAGE) return false
+    private fun isSupportedNavNotification(sbn: StatusBarNotification): Boolean {
+        if (sbn.packageName !in SUPPORTED_NAV_PACKAGES) return false
         val flags = sbn.notification.flags
         val isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0
         val category = sbn.notification.category
         return isOngoing || category == Notification.CATEGORY_NAVIGATION
     }
 
-    private fun handleMapsNotification(sbn: StatusBarNotification) {
+    private fun handleNavNotification(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
@@ -60,6 +66,7 @@ class NavigationNotificationListener : NotificationListenerService() {
         ) ?: return
 
         val bitmap = extractBitmap(sbn.notification)
+        activeSourcePackage = sbn.packageName
         NavigationHudRepository.update(
             NavigationHudState(
                 isActive = true,
@@ -103,6 +110,12 @@ class NavigationNotificationListener : NotificationListenerService() {
 
     companion object {
         const val GMAPS_PACKAGE = "com.google.android.apps.maps"
+        const val VELA_PACKAGE = "app.vela"
+        val SUPPORTED_NAV_PACKAGES = setOf(
+            GMAPS_PACKAGE,
+            VELA_PACKAGE,
+            "app.vela.debug"
+        )
 
         fun isEnabled(context: Context): Boolean {
             return runCatching {

@@ -256,7 +256,9 @@ data class AppStrings(
     val chargeKwhField: String,
     val editChargeTitle: String,
     val autoLabel: String,
-    val weeklyChartTitle: String
+    val weeklyChartTitle: String,
+    val avgShortLabel: String,
+    val baselineUnchangedHint: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -452,8 +454,8 @@ val IndonesianStrings = AppStrings(
     badgeImprovement = "Peningkatan",
     settingsFooterSuffix = "GPLv3 · 100% Offline & Privat",
 
-    gmapsHudTitle = "Live Google Maps HUD",
-    gmapsHudBody = "Tampilkan panah belokan & jarak Google Maps langsung di Kokpit saat navigasi aktif.",
+    gmapsHudTitle = "HUD Navigasi (Maps / Vela)",
+    gmapsHudBody = "Tampilkan panah belokan & ETA langsung di Kokpit saat navigasi lewat Google Maps atau Vela Maps (AARE).",
     gmapsPermissionGranted = "Akses Notifikasi Aktif",
     gmapsPermissionMissing = "Butuh Akses Notifikasi",
     grantNotificationAccess = "Buka Izin Notifikasi",
@@ -505,7 +507,9 @@ val IndonesianStrings = AppStrings(
     chargeKwhField = "Energi aktual / smart plug (kWh)",
     editChargeTitle = "Edit Catatan Cas EV",
     autoLabel = "Auto",
-    weeklyChartTitle = "4 Minggu Terakhir"
+    weeklyChartTitle = "4 Minggu Terakhir",
+    avgShortLabel = "Avg",
+    baselineUnchangedHint = "Baterai akhir disimpan (baseline Wh/km tetap)"
 )
 
 val EnglishStrings = AppStrings(
@@ -701,8 +705,8 @@ val EnglishStrings = AppStrings(
     badgeImprovement = "Improvement",
     settingsFooterSuffix = "GPLv3 · 100% Offline & Private",
 
-    gmapsHudTitle = "Live Google Maps HUD",
-    gmapsHudBody = "Show live Google Maps turn arrows & distance in Cockpit while navigating.",
+    gmapsHudTitle = "Navigation HUD (Maps / Vela)",
+    gmapsHudBody = "Show live turn arrows & ETA inside Cockpit while navigating with Google Maps or Vela Maps (AARE).",
     gmapsPermissionGranted = "Notification Access Active",
     gmapsPermissionMissing = "Notification Access Needed",
     grantNotificationAccess = "Grant Notification Access",
@@ -754,7 +758,9 @@ val EnglishStrings = AppStrings(
     chargeKwhField = "Actual energy / smart plug (kWh)",
     editChargeTitle = "Edit EV Charge Log",
     autoLabel = "Auto",
-    weeklyChartTitle = "Last 4 Weeks"
+    weeklyChartTitle = "Last 4 Weeks",
+    avgShortLabel = "Avg",
+    baselineUnchangedHint = "End battery saved (Wh/km baseline unchanged)"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings {

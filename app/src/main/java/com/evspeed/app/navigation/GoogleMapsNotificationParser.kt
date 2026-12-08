@@ -69,6 +69,13 @@ object GoogleMapsNotificationParser {
                 if (textMatch != null) {
                     distanceText = textMatch.groupValues[1].trim()
                     instruction = cleanTitle.ifEmpty { textMatch.groupValues[2].trim() }
+                } else {
+                    val textAnyMatch = distanceAnyRegex.find(cleanText)
+                        ?: distanceAnyRegex.find(cleanBig)
+                    if (textAnyMatch != null) {
+                        distanceText = textAnyMatch.groupValues[1].trim()
+                        instruction = cleanTitle.ifEmpty { cleanText }
+                    }
                 }
             }
         }

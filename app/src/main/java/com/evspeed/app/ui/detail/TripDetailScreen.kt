@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -77,8 +78,10 @@ import com.evspeed.app.share.GpxExporter
 import com.evspeed.app.share.TouringCardRenderer
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
+import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,10 +107,13 @@ fun TripDetailScreen(
     val dao = remember(db) { db.tripDao() }
     val bikeDao = remember(db) { db.bikeDao() }
     val trip by dao.observeTripById(tripId).collectAsStateWithLifecycle(initialValue = null)
-    val bike by bikeDao.observeBikeById(trip?.bikeId ?: settings.activeBikeId).collectAsStateWithLifecycle(initialValue = null)
+    val activeBikeId = trip?.bikeId ?: settings.activeBikeId
+    val bike by bikeDao.observeBikeById(activeBikeId).collectAsStateWithLifecycle(initialValue = null)
+    val gpsMetersNullable by dao.observeTotalDistanceMetersByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = 0.0)
     val scope = rememberCoroutineScope()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showOdoDialog by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
     var isExportingGpx by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf<String?>(null) }
@@ -266,8 +272,42 @@ fun TripDetailScreen(
             }
 
             val currentBike = bike
+            val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
+            if (currentBike != null) {
+                val totalOdoKm = currentBike.baseOdometerKm + gpsKm
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.totalEvOdometerTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "${Formatters.formatOdometerKm(totalOdoKm)} km · GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textSecondary
+                            )
+                        }
+                        TextButton(onClick = { showOdoDialog = true }) {
+                            Text(strings.changeAction, color = palette.accent)
+                        }
+                    }
+                }
+            }
+
             if (settings.autoCalibrateWhKm &&
-                currentTrip.distanceMeters >= 1000.0 &&
                 currentTrip.startSocPct != null &&
                 currentBike != null
             ) {
@@ -283,15 +323,32 @@ fun TripDetailScreen(
                                 dao.updateEndSocPct(currentTrip.id, newEndSoc)
                                 bikeDao.updateBike(
                                     currentBike.copy(
-                                        avgWhPerKm = newWhKm,
+                                        avgWhPerKm = newWhKm ?: currentBike.avgWhPerKm,
                                         lastSocPct = newEndSoc
                                     )
                                 )
                             }
                             if (currentBike.id == settings.activeBikeId) {
-                                AppPreferences.setAvgWhPerKm(newWhKm)
+                                if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
                                 AppPreferences.setLastSocPct(newEndSoc)
                             }
+                            EvSpeedWidgetProvider.requestUpdate(context)
+                        }
+                    }
+                )
+            }
+
+            if (showOdoDialog && currentBike != null) {
+                BaseOdometerDialog(
+                    currentTotalKm = currentBike.baseOdometerKm + gpsKm,
+                    recordedGpsKm = gpsKm,
+                    onDismiss = { showOdoDialog = false },
+                    onSave = { newBaseKm ->
+                        showOdoDialog = false
+                        if (currentBike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+                        scope.launch(Dispatchers.IO) {
+                            bikeDao.updateBike(currentBike.copy(baseOdometerKm = newBaseKm))
+                            EvSpeedWidgetProvider.requestUpdate(context)
                         }
                     }
                 )
@@ -706,7 +763,7 @@ private fun WhKmCalibrationCard(
     distanceKm: Double,
     capacityWh: Double,
     currentBaselineWhKm: Double,
-    onSaveBaseline: (endSocPct: Int, newWhKm: Double) -> Unit
+    onSaveBaseline: (endSocPct: Int, newWhKm: Double?) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -754,19 +811,50 @@ private fun WhKmCalibrationCard(
                 color = palette.textSecondary
             )
 
-            Slider(
-                value = endSocFloat,
-                onValueChange = {
-                    endSocFloat = it
-                    savedBanner = false
-                },
-                valueRange = 0f..startSocPct.toFloat().coerceAtLeast(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.accent,
-                    activeTrackColor = palette.accent,
-                    inactiveTrackColor = palette.background
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        endSocFloat = (endSocInt - 1).coerceIn(0, startSocPct).toFloat()
+                        savedBanner = false
+                    },
+                    enabled = endSocInt > 0,
+                    shape = RoundedCornerShape(4.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Text("-", color = palette.textPrimary)
+                }
+                Slider(
+                    value = endSocFloat,
+                    onValueChange = {
+                        endSocFloat = it
+                        savedBanner = false
+                    },
+                    valueRange = 0f..startSocPct.toFloat().coerceAtLeast(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                        inactiveTrackColor = palette.background
+                    ),
+                    modifier = Modifier.weight(1f)
                 )
-            )
+                OutlinedButton(
+                    onClick = {
+                        endSocFloat = (endSocInt + 1).coerceIn(0, startSocPct).toFloat()
+                        savedBanner = false
+                    },
+                    enabled = endSocInt < startSocPct,
+                    shape = RoundedCornerShape(4.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Text("+", color = palette.textPrimary)
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -794,30 +882,31 @@ private fun WhKmCalibrationCard(
                         )
                     } else {
                         Text(
-                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
+                            text = if (savedBanner) strings.baselineUnchangedHint
+                            else "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = palette.textPrimary
+                            color = if (savedBanner) palette.accent else palette.textPrimary
                         )
                     }
                 }
-                if (actualWhKm != null && blendedWhKm != null) {
-                    Button(
-                        onClick = {
-                            onSaveBaseline(endSocInt, blendedWhKm)
-                            savedBanner = true
-                        },
-                        shape = RoundedCornerShape(4.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.accent,
-                            contentColor = palette.onAccent
-                        ),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text(
-                            text = if (savedBanner) strings.installedBadge else strings.calibrateApplyCta,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                Button(
+                    onClick = {
+                        onSaveBaseline(endSocInt, blendedWhKm)
+                        savedBanner = true
+                    },
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    ),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(
+                        text = if (savedBanner) strings.installedBadge
+                        else if (blendedWhKm != null) strings.calibrateApplyCta
+                        else strings.saveAction,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
         }

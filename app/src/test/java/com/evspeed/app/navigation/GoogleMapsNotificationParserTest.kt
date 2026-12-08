@@ -41,4 +41,26 @@ class GoogleMapsNotificationParserTest {
     fun parse_emptyPayload_returnsNull() {
         assertNull(GoogleMapsNotificationParser.parse("", "", "", ""))
     }
+
+    @Test
+    fun parse_velaMapsNotificationFormats_extractsDistanceEtaAndDirection() {
+        val velaEn = GoogleMapsNotificationParser.parse(
+            title = "Turn right onto Jl. Dago",
+            text = "In 300 m · 12 min · 4.8 km"
+        )
+        assertNotNull(velaEn)
+        assertEquals(ManeuverDirection.RIGHT, velaEn!!.direction)
+        assertEquals("300 m", velaEn.distanceText)
+        assertEquals("Turn right onto Jl. Dago", velaEn.instruction)
+
+        val velaId = GoogleMapsNotificationParser.parse(
+            title = "Belok kiri ke Jl. Merdeka",
+            text = "Dalam 150 m · 08:30"
+        )
+        assertNotNull(velaId)
+        assertEquals(ManeuverDirection.LEFT, velaId!!.direction)
+        assertEquals("150 m", velaId.distanceText)
+        assertEquals("Belok kiri ke Jl. Merdeka", velaId.instruction)
+        assertEquals("08:30", velaId.etaText)
+    }
 }

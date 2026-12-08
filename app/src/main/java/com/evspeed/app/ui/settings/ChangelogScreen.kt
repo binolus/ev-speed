@@ -201,6 +201,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.2.0",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Vela Maps Navigation HUD Support",
+                        "Added live Cockpit turn-by-turn HUD support for Vela Maps (app.vela) alongside Google Maps, making de-Googled / AARE setups work seamlessly."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Trip Detail Battery Sync & -/+ Controls",
+                        "Fixed battery calibration editing in Trip Detail so exact zero-drop values (e.g. 86% -> 86%) can be confirmed with -/+ 1% buttons and an always-visible Save button."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.NEW,
+                        "Edit Total Bike Odometer in Trip Detail",
+                        "Added a quick Total EV Odometer editor card directly inside Trip Detail."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Average Speed in History List",
+                        "Replaced the Top Speed chip on History trip rows with Average Speed (Avg km/h)."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.1.1",
                 items = listOf(
                     ChangelogEntry(
@@ -429,6 +454,31 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.2.0",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Dukungan HUD Navigasi Vela Maps",
+                    "Menambahkan dukungan Live Cockpit HUD untuk Vela Maps (app.vela) selain Google Maps, cocok untuk pengguna tanpa Google Play Services / AARE."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Fix Edit Baterai Akhir & Tombol -/+ di Detail Trip",
+                    "Memperbaiki edit baterai akhir di Detail Trip agar bisa menyimpan persentase tetap (mis. 86% -> 86%) dengan tombol -/+ 1% dan tombol Simpan yang selalu muncul."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.NEW,
+                    "Edit Total Odometer dari Detail Trip",
+                    "Menambahkan kartu Total Odometer Motor dengan tombol Ubah langsung di halaman Detail Trip."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Kecepatan Rata-Rata (Avg) di Daftar Riwayat",
+                    "Mengganti chip Top Speed di daftar Riwayat menjadi kecepatan rata-rata (Avg km/j)."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.1.1",
             items = listOf(
