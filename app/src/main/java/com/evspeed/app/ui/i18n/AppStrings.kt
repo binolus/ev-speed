@@ -255,7 +255,8 @@ data class AppStrings(
     val applyAutoCalibrateLabel: String,
     val chargeKwhField: String,
     val editChargeTitle: String,
-    val autoLabel: String
+    val autoLabel: String,
+    val weeklyChartTitle: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -503,7 +504,8 @@ val IndonesianStrings = AppStrings(
     applyAutoCalibrateLabel = "Terapkan kalibrasi Wh/km otomatis",
     chargeKwhField = "Energi aktual / smart plug (kWh)",
     editChargeTitle = "Edit Catatan Cas EV",
-    autoLabel = "Auto"
+    autoLabel = "Auto",
+    weeklyChartTitle = "4 Minggu Terakhir"
 )
 
 val EnglishStrings = AppStrings(
@@ -751,7 +753,8 @@ val EnglishStrings = AppStrings(
     applyAutoCalibrateLabel = "Apply Wh/km auto-calibration",
     chargeKwhField = "Actual energy / smart plug (kWh)",
     editChargeTitle = "Edit EV Charge Log",
-    autoLabel = "Auto"
+    autoLabel = "Auto",
+    weeklyChartTitle = "Last 4 Weeks"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings {

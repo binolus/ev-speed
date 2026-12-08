@@ -773,21 +773,37 @@ private fun WhKmCalibrationCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val effText = if (actualWhKm != null) {
-                    "${strings.calibrateWhKmPromptPrefix} ${String.format(java.util.Locale.US, "%.1f", actualWhKm)} Wh/km"
-                } else {
-                    "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km"
+                val blendedWhKm = actualWhKm?.let {
+                    EvRangeMath.blendWhPerKmBaseline(
+                        currentBaselineWhKm = currentBaselineWhKm,
+                        tripActualWhKm = it,
+                        tripDistanceKm = distanceKm
+                    )
                 }
-                Text(
-                    text = effText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                if (actualWhKm != null) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (actualWhKm != null && blendedWhKm != null) {
+                        Text(
+                            text = "${strings.calibrateWhKmPromptPrefix} ${String.format(java.util.Locale.US, "%.1f", actualWhKm)} Wh/km",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} -> ${String.format(java.util.Locale.US, "%.1f", blendedWhKm)} Wh/km",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.accent
+                        )
+                    } else {
+                        Text(
+                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+                if (actualWhKm != null && blendedWhKm != null) {
                     Button(
                         onClick = {
-                            onSaveBaseline(endSocInt, actualWhKm)
+                            onSaveBaseline(endSocInt, blendedWhKm)
                             savedBanner = true
                         },
                         shape = RoundedCornerShape(4.dp),

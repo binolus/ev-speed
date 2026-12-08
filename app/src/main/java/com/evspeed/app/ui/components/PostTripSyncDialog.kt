@@ -165,16 +165,31 @@ fun PostTripSyncDialog(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.textPrimary
                                 )
-                                val effLine = if (actualWhKm != null) {
-                                    "${strings.calibrateWhKmPromptPrefix} ${String.format(Locale.US, "%.1f", actualWhKm)} Wh/km"
-                                } else {
-                                    "Baseline: ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} Wh/km"
+                                val blendedPreview = actualWhKm?.let {
+                                    EvRangeMath.blendWhPerKmBaseline(
+                                        currentBaselineWhKm = currentBaselineWhKm,
+                                        tripActualWhKm = it,
+                                        tripDistanceKm = tripDistanceKm
+                                    )
                                 }
-                                Text(
-                                    text = effLine,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = if (actualWhKm != null) palette.accent else palette.textSecondary
-                                )
+                                if (actualWhKm != null && blendedPreview != null) {
+                                    Text(
+                                        text = "${strings.calibrateWhKmPromptPrefix} ${String.format(Locale.US, "%.1f", actualWhKm)} Wh/km",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = palette.textSecondary
+                                    )
+                                    Text(
+                                        text = "Baseline: ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} -> ${String.format(Locale.US, "%.1f", blendedPreview)} Wh/km",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = palette.accent
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Baseline: ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = palette.textSecondary
+                                    )
+                                }
                             }
                             if (actualWhKm != null) {
                                 Checkbox(
@@ -197,8 +212,16 @@ fun PostTripSyncDialog(
                         enteredTotalKm = enteredTotal,
                         recordedGpsKm = recordedGpsKm
                     )
-                    val updatedWhKm = if (applyCalibration) actualWhKm else null
-                    onSave(newBaseOdo, endSocInt, updatedWhKm)
+                    val blendedWhKm = if (applyCalibration && actualWhKm != null) {
+                        EvRangeMath.blendWhPerKmBaseline(
+                            currentBaselineWhKm = currentBaselineWhKm,
+                            tripActualWhKm = actualWhKm,
+                            tripDistanceKm = tripDistanceKm
+                        )
+                    } else {
+                        null
+                    }
+                    onSave(newBaseOdo, endSocInt, blendedWhKm)
                 }
             ) {
                 Text(strings.saveAction, color = palette.accent)

@@ -140,4 +140,22 @@ object EvRangeMath {
         }
         return calculateChargeKwh(startSocPct, endSocPct, capacityWh)
     }
+
+    /**
+     * Blends the motorcycle's existing Wh/km baseline with a newly measured trip's Wh/km
+     * using a distance-weighted moving average (alpha scaled 10%..40% across 0..40 km).
+     */
+    fun blendWhPerKmBaseline(
+        currentBaselineWhKm: Double,
+        tripActualWhKm: Double,
+        tripDistanceKm: Double
+    ): Double {
+        val safeTrip = tripActualWhKm.coerceIn(8.0, 80.0)
+        if (!currentBaselineWhKm.isFinite() || currentBaselineWhKm !in 8.0..80.0) {
+            return safeTrip
+        }
+        val safeDist = if (tripDistanceKm.isFinite() && tripDistanceKm > 0.0) tripDistanceKm else 1.0
+        val alpha = (safeDist / 40.0).coerceIn(0.10, 0.40)
+        return ((1.0 - alpha) * currentBaselineWhKm + alpha * safeTrip).coerceIn(8.0, 80.0)
+    }
 }

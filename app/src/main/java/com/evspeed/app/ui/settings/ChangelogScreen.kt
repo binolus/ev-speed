@@ -201,6 +201,21 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.1.1",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Smart Distance-Weighted Wh/km Calibration",
+                        "Post-trip auto-calibration now blends each trip's actual efficiency with your motorcycle's existing baseline weighted by trip distance so range estimates get steadier and more accurate over time."
+                    ),
+                    ChangelogEntry(
+                        ChangelogBadgeType.IMPROVEMENT,
+                        "Cleaner History Tab Layout",
+                        "Grouped daily trips inside structured cards labeled Trip #N with start time, a compact 1-line destination, unified Riwayat | Analytics tabs, and Last 4 Weeks chart title."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.1.0",
                 items = listOf(
                     ChangelogEntry(
@@ -414,6 +429,21 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.1.1",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Kalibrasi Wh/km Bertahap (Semakin Akurat)",
+                    "Kalibrasi pasca-trip kini menggabungkan konsumsi aktual trip dengan baseline motor secara bertahap sesuai jarak tempuh, agar estimasi jarak makin stabil dan tidak melonjak karena satu perjalanan ekstrem."
+                ),
+                ChangelogEntry(
+                    ChangelogBadgeType.IMPROVEMENT,
+                    "Tampilan Tab Riwayat Lebih Rapi",
+                    "Trip harian dibungkus kartu rapi dengan format Trip #N, jam berangkat, 1 baris tujuan ringkas, tab Riwayat | Analitik terpadu, serta judul grafik 4 Minggu Terakhir."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.1.0",
             items = listOf(

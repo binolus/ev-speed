@@ -77,3 +77,10 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Rain Lock (Cockpit Touch Lock):** Add a lock button on the Cockpit screen (long-press 2s to unlock) to prevent accidental touch/Stop triggers from raindrops on handlebar-mounted phones.
 - **Android Home Screen Widget:** Minimal Tesla-styled home screen widget showing active bike, total odometer, last battery/range estimate, and a 1-tap shortcut to start trip recording.
 - **Editable Actual `kWh` in Charging Log (Smart Plug Support):** Allow users to manually override the auto-estimated `kWh` field when logging or editing a charging session (e.g., entering real meter readings from Tuya/smart plugs), automatically recalculating charging cost from the actual `kWh` and electricity tariff.
+
+---
+
+## v1.1.1 (Completed): History Redesign & Smart Weighted Wh/km Calibration
+- **Distance-Weighted EMA `Wh/km` Calibration:** Replace single-trip overwrite in Post-Trip Sync and Trip Detail calibration with a distance-weighted Exponential Moving Average (`newBaseline = (1 - alpha) * oldBaseline + alpha * tripWhKm`, with `alpha` scaled by trip distance) so `Wh/km` converges smoothly across trips; use plain user-friendly UI labels without technical jargon.
+- **History Tab Redesign (Option 1):** Group daily trips into bordered cards, replace verbose dual-line addresses with `Trip #N · HH:mm` plus a compact 1-line destination (`Ke ...` / `To ...`), unify the `Riwayat | Analitik` segmented control, move the summary card into the scrollable list, and display duration, top speed, and battery `%` as clean metric chips.
+- **Analytics Weekly Chart Label Polish:** Rename the weekly bar chart title to `"4 Minggu Terakhir"` / `"Last 4 Weeks"` so it no longer duplicates the monthly distance stat card above it, and align week labels cleanly under a subtle baseline axis.

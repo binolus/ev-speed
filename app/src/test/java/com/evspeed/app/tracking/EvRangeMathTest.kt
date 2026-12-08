@@ -111,4 +111,16 @@ class EvRangeMathTest {
             0.0001
         )
     }
+
+    @Test
+    fun `blends Wh per km baseline using distance-weighted EMA`() {
+        // Short 2 km trip -> alpha = 0.10 -> 24*0.9 + 34*0.1 = 25.0
+        assertEquals(25.0, EvRangeMath.blendWhPerKmBaseline(24.0, 34.0, 2.0), 0.001)
+        // Medium 12 km trip -> alpha = 0.30 -> 24*0.7 + 34*0.3 = 27.0
+        assertEquals(27.0, EvRangeMath.blendWhPerKmBaseline(24.0, 34.0, 12.0), 0.001)
+        // Long 30 km trip -> capped alpha = 0.40 -> 24*0.6 + 34*0.4 = 28.0
+        assertEquals(28.0, EvRangeMath.blendWhPerKmBaseline(24.0, 34.0, 30.0), 0.001)
+        // Invalid baseline -> falls back to clamped trip Wh/km
+        assertEquals(34.0, EvRangeMath.blendWhPerKmBaseline(0.0, 34.0, 10.0), 0.001)
+    }
 }

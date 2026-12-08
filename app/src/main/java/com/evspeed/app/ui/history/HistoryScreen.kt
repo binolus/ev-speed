@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,13 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.ChargingLogEntity
 import com.evspeed.app.data.TripEntity
@@ -102,11 +106,22 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = strings.historyTitle,
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.historyTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary
+                )
+                activeBike?.let { bike ->
+                    Text(
+                        text = bike.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (trips.isNotEmpty()) {
                 OutlinedButton(
                     onClick = {
@@ -135,30 +150,44 @@ fun HistoryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            listOf(
-                0 to strings.navHistory,
-                1 to strings.analyticsTabLabel
-            ).forEach { (idx, label) ->
-                val selected = selectedSubTab == idx
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = if (selected) palette.accent else palette.surface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { selectedSubTab = idx }
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) palette.onAccent else palette.textSecondary,
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp)
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    0 to strings.navHistory,
+                    1 to strings.analyticsTabLabel
+                ).forEach { (idx, label) ->
+                    val selected = selectedSubTab == idx
+                    Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = if (selected) palette.accent else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedSubTab = idx }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (selected) palette.onAccent else palette.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp, horizontal = 10.dp)
+                        )
+                    }
                 }
             }
         }
@@ -172,69 +201,115 @@ fun HistoryScreen(
                 avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm
             )
         } else {
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = palette.surface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val bikeSuffix = activeBike?.name?.let { " ($it)" }.orEmpty()
-                        Text(
-                            text = "${strings.storedGpsOdometer}$bikeSuffix",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
-                        )
-                        Text(
-                            text = "${Formatters.formatDistanceKm(totalDistanceMeters)} km",
-                            style = TabularMetricStyle.copy(fontSize = 26.sp),
-                            color = palette.textPrimary
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = strings.totalTripsLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
-                        )
-                        Text(
-                            text = "${trips.size}",
-                            style = TabularMetricStyle.copy(fontSize = 26.sp),
-                            color = palette.accent
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             if (trips.isEmpty()) {
+                HistorySummaryCard(
+                    totalDistanceMeters = totalDistanceMeters,
+                    tripCount = trips.size
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 EmptyHistoryState(onGoToCockpit = onGoToCockpit)
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    dateGroups.forEach { group ->
-                        item(key = "header_${group.dateKey}") {
+                    item(key = "summary") {
+                        HistorySummaryCard(
+                            totalDistanceMeters = totalDistanceMeters,
+                            tripCount = trips.size
+                        )
+                    }
+                    items(dateGroups, key = { "group_${it.dateKey}" }) { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             DateGroupHeader(group = group)
-                        }
-                        items(group.trips, key = { it.id }) { trip ->
-                            TripRowItem(
-                                trip = trip,
-                                onClick = { onOpenTrip(trip.id) }
-                            )
-                            HorizontalDivider(color = palette.border, thickness = 1.dp)
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = palette.surface,
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    group.trips.forEachIndexed { index, trip ->
+                                        TripRowItem(
+                                            trip = trip,
+                                            tripNumber = group.trips.size - index,
+                                            isEnglish = settings.language == AppLanguage.EN,
+                                            onClick = { onOpenTrip(trip.id) }
+                                        )
+                                        if (index < group.trips.lastIndex) {
+                                            HorizontalDivider(
+                                                color = palette.border,
+                                                thickness = 1.dp,
+                                                modifier = Modifier.padding(horizontal = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistorySummaryCard(
+    totalDistanceMeters: Double,
+    tripCount: Int
+) {
+    val palette = EvTheme.colors
+    val strings = LocalAppStrings.current
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = strings.storedGpsOdometer,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+                Text(
+                    text = "${Formatters.formatDistanceKm(totalDistanceMeters)} km",
+                    style = TabularMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary
+                )
+            }
+            VerticalDivider(
+                modifier = Modifier
+                    .height(36.dp)
+                    .padding(horizontal = 14.dp),
+                thickness = 1.dp,
+                color = palette.border
+            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = strings.totalTripsLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+                Text(
+                    text = "$tripCount",
+                    style = TabularMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.accent
+                )
             }
         }
     }
@@ -325,6 +400,7 @@ private fun AnalyticsSection(
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,6 +415,7 @@ private fun AnalyticsSection(
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -355,6 +432,7 @@ private fun AnalyticsSection(
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -365,7 +443,7 @@ private fun AnalyticsSection(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(strings.monthlyDistanceLabel, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                    Text(strings.weeklyChartTitle, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                     Text(
                         text = "${monthCharges.size}x cas · Rp ${idrFmt.format(monthChargeCostIdr)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -380,7 +458,7 @@ private fun AnalyticsSection(
                         .height(110.dp)
                 ) {
                     val slotW = size.width / 4f
-                    val barW = slotW * 0.48f
+                    val barW = slotW * 0.44f
                     weeklyKm.forEachIndexed { idx, km ->
                         val ratio = (km / maxWeekKm).toFloat().coerceIn(0.06f, 1f)
                         val barH = size.height * ratio
@@ -392,19 +470,31 @@ private fun AnalyticsSection(
                             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                         )
                     }
+                    drawLine(
+                        color = palette.border,
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx()
+                    )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
+                Row(modifier = Modifier.fillMaxWidth()) {
                     weeklyKm.forEachIndexed { idx, km ->
-                        val label = "W${idx + 1}: ${String.format(Locale.US, "%.0f", km)} km"
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = palette.textSecondary
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "W${idx + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                            Text(
+                                text = "${String.format(Locale.US, "%.0f", km)} km",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -421,13 +511,13 @@ private fun DateGroupHeader(group: TripDateGroup) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 6.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = group.headerLabel,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = palette.textPrimary
         )
         Text(
@@ -441,15 +531,20 @@ private fun DateGroupHeader(group: TripDateGroup) {
 @Composable
 private fun TripRowItem(
     trip: TripEntity,
+    tripNumber: Int,
+    isEnglish: Boolean,
     onClick: () -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val destPrefix = if (isEnglish) "To" else "Ke"
+    val destLabel = compactDestinationLabel(trip.endAddress)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
@@ -457,43 +552,90 @@ private fun TripRowItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Text(
-                text = "${trip.startAddress} -> ${trip.endAddress}",
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 10.dp)
-            )
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Trip #$tripNumber",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "· ${Formatters.formatTimeOnly(trip.startedAtMillis)}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary
+                    )
+                }
+                Text(
+                    text = "$destPrefix $destLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Text(
                 text = "${Formatters.formatDistanceKm(trip.distanceMeters)} km",
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                style = TabularMetricStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                 color = palette.accent
             )
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val batteryNote = if (trip.startSocPct != null && trip.endSocPct != null) {
-                " · ${trip.startSocPct}%->${trip.endSocPct}%"
-            } else {
-                ""
+            HistoryMetricChip(
+                text = "${strings.durationShortLabel} ${Formatters.formatDuration(trip.durationMillis)}",
+                textColor = palette.textSecondary
+            )
+            HistoryMetricChip(
+                text = "${strings.topShortLabel} ${Formatters.formatSpeedInt(trip.topSpeedKmh)} ${strings.speedUnit}",
+                textColor = palette.textSecondary
+            )
+            if (trip.startSocPct != null && trip.endSocPct != null) {
+                HistoryMetricChip(
+                    text = "${trip.startSocPct}% -> ${trip.endSocPct}%",
+                    textColor = palette.accent
+                )
             }
-            Text(
-                text = "${Formatters.formatTimeOnly(trip.startedAtMillis)}$batteryNote",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = palette.textSecondary
-            )
-            Text(
-                text = "${strings.durationShortLabel} ${Formatters.formatDuration(trip.durationMillis)} · ${strings.topShortLabel} ${Formatters.formatSpeedInt(trip.topSpeedKmh)} ${strings.speedUnit}",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = palette.textSecondary
-            )
         }
+    }
+}
+
+private fun compactDestinationLabel(rawAddress: String): String {
+    val parts = rawAddress.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    if (parts.isEmpty()) return "-"
+    val first = parts[0]
+    val isCodeOrTooShort = first.contains("+") || first.all { it.isDigit() } || first.length < 3
+    return if (isCodeOrTooShort && parts.size > 1) parts[1] else first
+}
+
+@Composable
+private fun HistoryMetricChip(
+    text: String,
+    textColor: Color
+) {
+    val palette = EvTheme.colors
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.background
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
