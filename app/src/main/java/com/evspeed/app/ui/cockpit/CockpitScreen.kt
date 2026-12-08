@@ -97,6 +97,7 @@ import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.navigation.ManeuverDirection
 import com.evspeed.app.navigation.NavigationHudRepository
 import com.evspeed.app.navigation.NavigationHudState
+import com.evspeed.app.navigation.NavigationNotificationListener
 import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.tracking.GpsSignalState
 import com.evspeed.app.tracking.LocationTrackingService
@@ -185,11 +186,16 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         window.attributes = attrs
     }
 
+    LaunchedEffect(Unit) {
+        NavigationNotificationListener.syncActive(context)
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasFineLocation = hasFinePermission(context)
                 hasBackgroundLocation = hasBackgroundPermission(context)
+                NavigationNotificationListener.syncActive(context)
                 if (hasFineLocation) {
                     LocationTrackingService.sendAction(
                         context,

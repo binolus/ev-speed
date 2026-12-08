@@ -63,4 +63,19 @@ class GoogleMapsNotificationParserTest {
         assertEquals("Belok kiri ke Jl. Merdeka", velaId.instruction)
         assertEquals("08:30", velaId.etaText)
     }
+
+    @Test
+    fun parse_liveVelaDriveDump_extractsTurnRightWithoutArriveOverride() {
+        val liveVela = GoogleMapsNotificationParser.parse(
+            title = "In 175 m · Turn right",
+            text = "13 min · 6.2 km · Arrive 18.50",
+            subText = ""
+        )
+        assertNotNull(liveVela)
+        assertEquals(ManeuverDirection.RIGHT, liveVela!!.direction)
+        assertEquals("175 m", liveVela.distanceText)
+        assertEquals("Turn right", liveVela.instruction)
+        assertEquals("18:50", liveVela.etaText)
+        assertEquals("13 min | 6.2 km", liveVela.remainingText)
+    }
 }

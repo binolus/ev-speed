@@ -91,3 +91,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Vela Maps (`app.vela`) Live HUD Support:** Extended `NavigationNotificationListener` and notification parser to support Vela Maps (for AARE / de-Googled Android setups) alongside Google Maps.
 - **Trip Detail Battery & Odometer Editing Fixes:** Added `-` / `+` 1% stepper controls and an always-visible save button on Trip Detail battery calibration (handling `86% -> 86%` zero-drop cases), plus direct Total EV Odometer editing from Trip Detail.
 - **Average Speed in History Trip List:** Switched the History trip row metric chip from `Top` speed to `Avg` speed.
+
+---
+
+## v1.2.1 (Completed): Vela Maps Live HUD Parser & Sync Fix
+- **Vela Maps Live Notification Parsing:** Fixed `GoogleMapsNotificationParser` to parse `"In 175 m · Turn right"` titles cleanly and ignore ETA `"Arrive HH.mm"` metadata when inferring turn direction.
+- **Cockpit Notification Re-Sync:** Added `NavigationNotificationListener.syncActive` on Cockpit resume so already-active Vela Maps or Google Maps navigation notifications appear immediately.

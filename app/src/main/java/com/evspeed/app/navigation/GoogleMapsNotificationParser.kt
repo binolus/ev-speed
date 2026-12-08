@@ -13,7 +13,12 @@ data class ParsedNavigationPayload(
 object GoogleMapsNotificationParser {
 
     private val distanceRegex = Regex(
-        pattern = "^\\s*(\\d+(?:[.,]\\d+)?\\s*(?:m|km|ft|mi|yd))\\b(?:\\s*[-–:]\\s*|\\s+)?(.*)$",
+        pattern = "^\\s*(?:in|dalam|setelah)?\\s*(\\d+(?:[.,]\\d+)?\\s*(?:m|km|ft|mi|yd))\\b(?:\\s*[·•|\\-–:]\\s*|\\s+)?(.*)$",
+        options = setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val etaPhraseRegex = Regex(
+        pattern = "(?:arrive|tiba|eta)\\s*\\d{1,2}[:.]\\d{2}",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -27,7 +32,7 @@ object GoogleMapsNotificationParser {
     )
 
     private val remainingRegex = Regex(
-        pattern = "(\\d+(?:[.,]\\d+)?\\s*(?:km|m|mi)|\\d+\\s*(?:min|mnt|menit|hr|jam))",
+        pattern = "(\\d+\\s*(?:min|mnt|menit|hr|jam)\\b|\\d+(?:[.,]\\d+)?\\s*(?:km|mi|m)\\b)",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -93,23 +98,26 @@ object GoogleMapsNotificationParser {
             .toList()
         val remainingText = remCandidates.take(2).joinToString(" | ")
 
-        val directionPool = listOf(instruction, cleanTitle, cleanText, cleanBig).joinToString(" ")
-        val direction = inferDirection(directionPool)
+        val cleanInstruction = instruction.trim().ifEmpty { cleanTitle }
+        val fromInstruction = inferDirection(cleanInstruction)
+        val direction = if (fromInstruction != ManeuverDirection.STRAIGHT) {
+            fromInstruction
+        } else {
+            inferDirection(listOf(cleanInstruction, cleanTitle, cleanText, cleanBig).joinToString(" "))
+        }
 
         return ParsedNavigationPayload(
             direction = direction,
             distanceText = distanceText,
-            instruction = instruction.trim().ifEmpty { cleanTitle },
+            instruction = cleanInstruction,
             etaText = etaText,
             remainingText = remainingText
         )
     }
 
     fun inferDirection(rawText: String): ManeuverDirection {
-        val lower = rawText.lowercase(Locale.ROOT)
+        val lower = etaPhraseRegex.replace(rawText, "").lowercase(Locale.ROOT)
         return when {
-            lower.contains("tiba") || lower.contains("arrive") || lower.contains("tujuan") || lower.contains("destination") ->
-                ManeuverDirection.ARRIVE
             lower.contains("putar balik") || lower.contains("u-turn") || lower.contains("u turn") ->
                 ManeuverDirection.UTURN
             lower.contains("bundaran") || lower.contains("roundabout") || lower.contains("rotary") ->
@@ -126,6 +134,8 @@ object GoogleMapsNotificationParser {
                 ManeuverDirection.LEFT
             lower.contains("belok kanan") || lower.contains("turn right") || lower.contains("ke kanan") || lower.endsWith(" right") ->
                 ManeuverDirection.RIGHT
+            lower.contains("tiba") || lower.contains("arrive") || lower.contains("tujuan") || lower.contains("destination") ->
+                ManeuverDirection.ARRIVE
             lower.contains("lurus") || lower.contains("continue") || lower.contains("straight") || lower.contains("head ") || lower.contains("menuju") ->
                 ManeuverDirection.STRAIGHT
             else -> ManeuverDirection.STRAIGHT

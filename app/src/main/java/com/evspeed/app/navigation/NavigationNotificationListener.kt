@@ -18,14 +18,27 @@ class NavigationNotificationListener : NotificationListenerService() {
     @Volatile
     private var activeSourcePackage: String? = null
 
+    @Volatile
+    private var activeNotificationKey: String? = null
+
     override fun onListenerConnected() {
         super.onListenerConnected()
-        runCatching {
-            val navSbn = activeNotifications?.firstOrNull { isSupportedNavNotification(it) }
-            if (navSbn != null) {
-                handleNavNotification(navSbn)
-            }
+        activeInstance = this
+        scanActiveNotifications()
+    }
+
+    override fun onListenerDisconnected() {
+        if (activeInstance === this) {
+            activeInstance = null
         }
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -37,9 +50,29 @@ class NavigationNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
         if (notification.packageName !in SUPPORTED_NAV_PACKAGES) return
-        if (activeSourcePackage == null || activeSourcePackage == notification.packageName) {
+        if (activeNotificationKey != null && activeNotificationKey != notification.key) return
+
+        val remainingNav = runCatching {
+            activeNotifications?.firstOrNull {
+                it.key != notification.key && isSupportedNavNotification(it)
+            }
+        }.getOrNull()
+
+        if (remainingNav != null) {
+            handleNavNotification(remainingNav)
+        } else {
             activeSourcePackage = null
+            activeNotificationKey = null
             NavigationHudRepository.clear()
+        }
+    }
+
+    private fun scanActiveNotifications() {
+        runCatching {
+            val navSbn = activeNotifications?.firstOrNull { isSupportedNavNotification(it) }
+            if (navSbn != null) {
+                handleNavNotification(navSbn)
+            }
         }
     }
 
@@ -67,6 +100,7 @@ class NavigationNotificationListener : NotificationListenerService() {
 
         val bitmap = extractBitmap(sbn.notification)
         activeSourcePackage = sbn.packageName
+        activeNotificationKey = sbn.key
         NavigationHudRepository.update(
             NavigationHudState(
                 isActive = true,
@@ -116,6 +150,22 @@ class NavigationNotificationListener : NotificationListenerService() {
             VELA_PACKAGE,
             "app.vela.debug"
         )
+
+        @Volatile
+        private var activeInstance: NavigationNotificationListener? = null
+
+        fun syncActive(context: Context) {
+            val instance = activeInstance
+            if (instance != null) {
+                instance.scanActiveNotifications()
+            } else if (isEnabled(context)) {
+                runCatching {
+                    requestRebind(
+                        ComponentName(context, NavigationNotificationListener::class.java)
+                    )
+                }
+            }
+        }
 
         fun isEnabled(context: Context): Boolean {
             return runCatching {

@@ -201,6 +201,16 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.2.1",
+                items = listOf(
+                    ChangelogEntry(
+                        ChangelogBadgeType.FIX,
+                        "Vela Maps Live HUD Parsing & Auto-Sync",
+                        "Fixed parsing for Vela Maps drive notifications (In 175 m · Turn right and Arrive HH.mm ETA) so turn arrows and remaining distance render cleanly, and added active HUD sync when returning to Cockpit."
+                    )
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.2.0",
                 items = listOf(
                     ChangelogEntry(
@@ -454,6 +464,16 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.2.1",
+            items = listOf(
+                ChangelogEntry(
+                    ChangelogBadgeType.FIX,
+                    "Perbaikan Parser & Sync HUD Vela Maps",
+                    "Memperbaiki pembacaan notifikasi navigasi Vela Maps (format In 175 m · Turn right dan Arrive HH.mm) serta sinkronisasi otomatis HUD saat kembali ke Kokpit."
+                )
+            )
+        ),
         ReleaseChangelog(
             version = "1.2.0",
             items = listOf(
