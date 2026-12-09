@@ -1,5 +1,7 @@
 package com.evspeed.app.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -68,6 +70,7 @@ import com.evspeed.app.BuildConfig
 import com.evspeed.app.backup.BackupManager
 import com.evspeed.app.backup.BackupPayload
 import com.evspeed.app.backup.BackupReminderScheduler
+import com.evspeed.app.backup.RestoreMode
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.navigation.NavigationNotificationListener
@@ -554,6 +557,64 @@ fun SettingsScreen(
             }
         }
 
+        // Section 5: Modular Cockpit Display Toggles
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.cockpitDisplayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = strings.cockpitDisplayBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+                CockpitToggleRow(
+                    label = strings.toggleBikeSpeedoLabel,
+                    checked = settings.showPanelSpeedoEstimate,
+                    onCheckedChange = { AppPreferences.setShowPanelSpeedoEstimate(it) }
+                )
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                CockpitToggleRow(
+                    label = strings.toggleCockpitTripLabel,
+                    checked = settings.showCockpitTrip,
+                    onCheckedChange = { AppPreferences.setShowCockpitTrip(it) }
+                )
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                CockpitToggleRow(
+                    label = strings.toggleCockpitDurationLabel,
+                    checked = settings.showCockpitDuration,
+                    onCheckedChange = { AppPreferences.setShowCockpitDuration(it) }
+                )
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                CockpitToggleRow(
+                    label = strings.toggleCockpitBatteryLabel,
+                    checked = settings.showCockpitBattery,
+                    onCheckedChange = { AppPreferences.setShowCockpitBattery(it) }
+                )
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                CockpitToggleRow(
+                    label = strings.toggleCockpitRangeLabel,
+                    checked = settings.showCockpitRange,
+                    onCheckedChange = { AppPreferences.setShowCockpitRange(it) }
+                )
+                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                CockpitToggleRow(
+                    label = strings.toggleCockpitAvgEffLabel,
+                    checked = settings.showCockpitAvgEfficiency,
+                    onCheckedChange = { AppPreferences.setShowCockpitAvgEfficiency(it) }
+                )
+            }
+        }
+
         // Section 7: Backup & Restore
         Surface(
             shape = RoundedCornerShape(4.dp),
@@ -781,6 +842,42 @@ fun SettingsScreen(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { openExternalUrl(context, "https://github.com/binolus/ev-speed") },
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+            ) {
+                Text(
+                    text = strings.githubRepoLinkLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                    maxLines = 1
+                )
+            }
+            OutlinedButton(
+                onClick = { openExternalUrl(context, "https://binolus.github.io/ev-speed/") },
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+            ) {
+                Text(
+                    text = strings.websiteLinkLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                    maxLines = 1
+                )
+            }
+        }
+
         Text(
             text = "EV Speed v${BuildConfig.VERSION_NAME} · ${strings.settingsFooterSuffix}",
             style = MaterialTheme.typography.labelMedium,
@@ -935,6 +1032,7 @@ fun SettingsScreen(
     }
 
     pendingRestorePayload?.let { payload ->
+        var selectedMode by remember(payload) { mutableStateOf(RestoreMode.MERGE) }
         AlertDialog(
             onDismissRequest = { pendingRestorePayload = null },
             containerColor = palette.surface,
@@ -942,26 +1040,64 @@ fun SettingsScreen(
             textContentColor = palette.textSecondary,
             title = { Text(strings.restoreDialogTitle) },
             text = {
-                val msg = if (settings.language == AppLanguage.EN) {
-                    "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.bikes.size.coerceAtLeast(1)} bikes, ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.chargingLogs.size} charges. Current data will be replaced."
-                } else {
-                    "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.bikes.size.coerceAtLeast(1)} motor, ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.chargingLogs.size} catatan cas. Data saat ini akan diganti."
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val summaryLine = if (settings.language == AppLanguage.EN) {
+                        "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.bikes.size.coerceAtLeast(1)} bikes, ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.chargingLogs.size} charges."
+                    } else {
+                        "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.bikes.size.coerceAtLeast(1)} motor, ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.chargingLogs.size} catatan cas."
+                    }
+                    Text(summaryLine, style = MaterialTheme.typography.bodyMedium)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OptionButton(
+                            label = strings.restoreModeMergeLabel,
+                            selected = selectedMode == RestoreMode.MERGE,
+                            onClick = { selectedMode = RestoreMode.MERGE },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OptionButton(
+                            label = strings.restoreModeReplaceLabel,
+                            selected = selectedMode == RestoreMode.REPLACE,
+                            onClick = { selectedMode = RestoreMode.REPLACE },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Text(
+                        text = if (selectedMode == RestoreMode.MERGE) strings.restoreMergeHint else strings.restoreReplaceHint,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selectedMode == RestoreMode.REPLACE) palette.warning else palette.textSecondary
+                    )
                 }
-                Text(msg)
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val toRestore = payload
+                        val modeToRun = selectedMode
                         pendingRestorePayload = null
                         isBackupBusy = true
                         scope.launch {
                             try {
-                                val summary = BackupManager.restorePayload(context, toRestore)
-                                backupStatus = if (settings.language == AppLanguage.EN) {
-                                    "Restore completed (${summary.bikeCount} bikes, ${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.chargingLogCount} charges)."
+                                val summary = BackupManager.restorePayload(context, toRestore, modeToRun)
+                                backupStatus = if (modeToRun == RestoreMode.MERGE) {
+                                    if (settings.language == AppLanguage.EN) {
+                                        "Merged (+${summary.bikeCount} bikes, +${summary.tripCount} trips, +${summary.serviceItemCount} items, +${summary.chargingLogCount} charges; ${summary.skippedDuplicates} duplicates skipped)."
+                                    } else {
+                                        "Berhasil digabung (+${summary.bikeCount} motor, +${summary.tripCount} trip, +${summary.serviceItemCount} servis, +${summary.chargingLogCount} cas; ${summary.skippedDuplicates} duplikat dilewati)."
+                                    }
                                 } else {
-                                    "Restore berhasil (${summary.bikeCount} motor, ${summary.tripCount} trip, ${summary.serviceItemCount} servis, ${summary.chargingLogCount} cas)."
+                                    if (settings.language == AppLanguage.EN) {
+                                        "Restore completed (${summary.bikeCount} bikes, ${summary.tripCount} trips, ${summary.serviceItemCount} items, ${summary.chargingLogCount} charges)."
+                                    } else {
+                                        "Restore berhasil (${summary.bikeCount} motor, ${summary.tripCount} trip, ${summary.serviceItemCount} servis, ${summary.chargingLogCount} cas)."
+                                    }
                                 }
                             } catch (e: Exception) {
                                 backupStatus = "Error: ${e.message ?: "restore failed"}"
@@ -980,6 +1116,44 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CockpitToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = EvTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent
+            )
+        )
+    }
+}
+
+private fun openExternalUrl(context: android.content.Context, url: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 }
 

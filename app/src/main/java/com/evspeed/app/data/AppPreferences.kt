@@ -48,7 +48,13 @@ data class AppSettings(
     val backupReminderEnabled: Boolean = true,
     val lastBackupAtMillis: Long = 0L,
     val firstInstallAtMillis: Long = 0L,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val showPanelSpeedoEstimate: Boolean = true,
+    val showCockpitTrip: Boolean = true,
+    val showCockpitDuration: Boolean = true,
+    val showCockpitBattery: Boolean = true,
+    val showCockpitRange: Boolean = true,
+    val showCockpitAvgEfficiency: Boolean = true
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)
@@ -90,6 +96,12 @@ object AppPreferences {
     private const val KEY_LAST_BACKUP_AT_MILLIS = "last_backup_at_millis"
     private const val KEY_FIRST_INSTALL_AT_MILLIS = "first_install_at_millis"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_SHOW_PANEL_SPEEDO_ESTIMATE = "show_panel_speedo_estimate"
+    private const val KEY_SHOW_COCKPIT_TRIP = "show_cockpit_trip"
+    private const val KEY_SHOW_COCKPIT_DURATION = "show_cockpit_duration"
+    private const val KEY_SHOW_COCKPIT_BATTERY = "show_cockpit_battery"
+    private const val KEY_SHOW_COCKPIT_RANGE = "show_cockpit_range"
+    private const val KEY_SHOW_COCKPIT_AVG_EFFICIENCY = "show_cockpit_avg_efficiency"
 
     private var prefs: SharedPreferences? = null
 
@@ -147,7 +159,13 @@ object AppPreferences {
             onboardingCompleted = sp.getBoolean(
                 KEY_ONBOARDING_COMPLETED,
                 sp.getBoolean(KEY_EV_ITEMS_SEEDED, false) || sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false)
-            )
+            ),
+            showPanelSpeedoEstimate = sp.getBoolean(KEY_SHOW_PANEL_SPEEDO_ESTIMATE, true),
+            showCockpitTrip = sp.getBoolean(KEY_SHOW_COCKPIT_TRIP, true),
+            showCockpitDuration = sp.getBoolean(KEY_SHOW_COCKPIT_DURATION, true),
+            showCockpitBattery = sp.getBoolean(KEY_SHOW_COCKPIT_BATTERY, true),
+            showCockpitRange = sp.getBoolean(KEY_SHOW_COCKPIT_RANGE, true),
+            showCockpitAvgEfficiency = sp.getBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, true)
         )
     }
 
@@ -308,6 +326,36 @@ object AppPreferences {
     fun setOnboardingCompleted(completed: Boolean) {
         prefs?.edit()?.putBoolean(KEY_ONBOARDING_COMPLETED, completed)?.apply()
         _settings.update { it.copy(onboardingCompleted = completed) }
+    }
+
+    fun setShowPanelSpeedoEstimate(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_PANEL_SPEEDO_ESTIMATE, enabled)?.apply()
+        _settings.update { it.copy(showPanelSpeedoEstimate = enabled) }
+    }
+
+    fun setShowCockpitTrip(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_TRIP, enabled)?.apply()
+        _settings.update { it.copy(showCockpitTrip = enabled) }
+    }
+
+    fun setShowCockpitDuration(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_DURATION, enabled)?.apply()
+        _settings.update { it.copy(showCockpitDuration = enabled) }
+    }
+
+    fun setShowCockpitBattery(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_BATTERY, enabled)?.apply()
+        _settings.update { it.copy(showCockpitBattery = enabled) }
+    }
+
+    fun setShowCockpitRange(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_RANGE, enabled)?.apply()
+        _settings.update { it.copy(showCockpitRange = enabled) }
+    }
+
+    fun setShowCockpitAvgEfficiency(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, enabled)?.apply()
+        _settings.update { it.copy(showCockpitAvgEfficiency = enabled) }
     }
 
     internal fun normalizeGithubRepo(raw: String): String {

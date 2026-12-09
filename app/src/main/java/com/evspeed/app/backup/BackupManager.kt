@@ -16,7 +16,8 @@ data class BackupSummary(
     val serviceItemCount: Int,
     val serviceLogCount: Int,
     val chargingLogCount: Int,
-    val bikeCount: Int
+    val bikeCount: Int,
+    val skippedDuplicates: Int = 0
 )
 
 object BackupManager {
@@ -93,7 +94,11 @@ object BackupManager {
         }
     }
 
-    suspend fun restorePayload(context: Context, payload: BackupPayload): BackupSummary {
+    suspend fun restorePayload(
+        context: Context,
+        payload: BackupPayload,
+        mode: RestoreMode = RestoreMode.REPLACE
+    ): BackupSummary {
         return withContext(Dispatchers.IO) {
             AppPreferences.init(context)
             val db = AppDatabase.getInstance(context)
@@ -117,6 +122,49 @@ object BackupManager {
                         speedoRefPanelKmh = payload.speedoRefPanelKmh,
                         speedoRefGpsKmh = payload.speedoRefGpsKmh
                     )
+                )
+            }
+
+            if (mode == RestoreMode.MERGE) {
+                var insertedBikes = 0
+                var insertedTrips = 0
+                var insertedItems = 0
+                var insertedCharges = 0
+                var skippedCount = 0
+
+                db.withTransaction {
+                    val plan = BackupMerger.computeMergePlan(
+                        existingBikes = bikeDao.getAllBikesOnce(),
+                        existingTrips = tripDao.getAllTripsOnce(),
+                        existingServiceItems = serviceDao.getAllItemsOnce(),
+                        existingServiceLogs = serviceDao.getAllLogsOnce(),
+                        existingChargingLogs = chargingDao.getAllLogsOnce(),
+                        incomingBikes = effectiveBikes,
+                        incomingTrips = payload.trips,
+                        incomingServiceItems = payload.serviceItems,
+                        incomingServiceLogs = payload.serviceLogs,
+                        incomingChargingLogs = payload.chargingLogs
+                    )
+                    if (plan.bikesToInsert.isNotEmpty()) bikeDao.insertBikes(plan.bikesToInsert)
+                    if (plan.tripsToInsert.isNotEmpty()) tripDao.insertTrips(plan.tripsToInsert)
+                    if (plan.serviceItemsToInsert.isNotEmpty()) serviceDao.insertItems(plan.serviceItemsToInsert)
+                    if (plan.serviceLogsToInsert.isNotEmpty()) serviceDao.insertLogs(plan.serviceLogsToInsert)
+                    if (plan.chargingLogsToInsert.isNotEmpty()) chargingDao.insertLogs(plan.chargingLogsToInsert)
+
+                    insertedBikes = plan.bikesToInsert.size
+                    insertedTrips = plan.tripsToInsert.size
+                    insertedItems = plan.serviceItemsToInsert.size
+                    insertedCharges = plan.chargingLogsToInsert.size
+                    skippedCount = plan.skippedDuplicates
+                }
+
+                return@withContext BackupSummary(
+                    tripCount = insertedTrips,
+                    serviceItemCount = insertedItems,
+                    serviceLogCount = payload.serviceLogs.size,
+                    chargingLogCount = insertedCharges,
+                    bikeCount = insertedBikes,
+                    skippedDuplicates = skippedCount
                 )
             }
 

@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -145,6 +147,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     var showQuickBatteryDialog by remember { mutableStateOf(false) }
     var isRainLocked by remember { mutableStateOf(false) }
     var showBikePicker by remember { mutableStateOf(false) }
+    var lastInteractionMillis by remember { mutableLongStateOf(0L) }
+    var isTouchWakeActive by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -171,7 +175,17 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(context, settings.smartKeepScreenOn, state.isRecording, state.isAutoPaused) {
+    LaunchedEffect(lastInteractionMillis, state.isAutoPaused) {
+        if (state.isAutoPaused && lastInteractionMillis > 0L) {
+            isTouchWakeActive = true
+            delay(12_000L)
+            isTouchWakeActive = false
+        } else {
+            isTouchWakeActive = false
+        }
+    }
+
+    LaunchedEffect(context, settings.smartKeepScreenOn, state.isRecording, state.isAutoPaused, isTouchWakeActive) {
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
         val shouldKeepAwake = !settings.smartKeepScreenOn || state.isRecording
         if (shouldKeepAwake) {
@@ -180,7 +194,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         val attrs = window.attributes
-        attrs.screenBrightness = if (settings.smartKeepScreenOn && state.isRecording && state.isAutoPaused) {
+        attrs.screenBrightness = if (settings.smartKeepScreenOn && state.isRecording && state.isAutoPaused && !isTouchWakeActive) {
             0.08f
         } else {
             WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -263,6 +277,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         panelKmh = bikePanelRef,
         gpsKmh = bikeGpsRef
     )
+    val effectivePanelEstimate = if (settings.showPanelSpeedoEstimate) panelEstimateKmh else null
+    val effectiveDeviationPct = if (settings.showPanelSpeedoEstimate) deviationPct else null
 
     val isOverSpeed = settings.speedLimitKmh > 0 && state.currentSpeedKmh >= settings.speedLimitKmh
     val isLowBattery = settings.lowBatteryAlertPct > 0 && displayedSocPct <= settings.lowBatteryAlertPct
@@ -327,7 +343,20 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         null
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) {
+                            lastInteractionMillis = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
+    ) {
     if (!hasFineLocation) {
         Column(
             modifier = Modifier
@@ -379,7 +408,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        val hasCalib = panelEstimateKmh != null && deviationPct != null
+                        val hasCalib = effectivePanelEstimate != null && effectiveDeviationPct != null
                         val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 56f else 32f) * 0.85f)
                             .coerceIn(64f, 116f)
                             .sp
@@ -387,8 +416,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             speedKmh = state.currentSpeedKmh,
                             fontSize = responsiveSpeedSize,
                             isOverSpeed = isOverSpeed,
-                            panelEstimateKmh = panelEstimateKmh,
-                            deviationPct = deviationPct
+                            panelEstimateKmh = effectivePanelEstimate,
+                            deviationPct = effectiveDeviationPct
                         )
                     }
 
@@ -397,7 +426,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         elapsedMillis = state.elapsedMillis,
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
+                        avgWhPerKm = bikeWhPerKm,
                         isLowBattery = isLowBattery,
+                        showTrip = settings.showCockpitTrip,
+                        showDuration = settings.showCockpitDuration,
+                        showBattery = settings.showCockpitBattery,
+                        showRange = settings.showCockpitRange,
+                        showAvgEfficiency = settings.showCockpitAvgEfficiency,
                         onBatteryClick = batteryClickHandler
                     )
                 }
@@ -454,7 +489,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val hasCalib = panelEstimateKmh != null && deviationPct != null
+                    val hasCalib = effectivePanelEstimate != null && effectiveDeviationPct != null
                     val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 58f else 34f) * 0.85f)
                         .coerceIn(68f, 128f)
                         .sp
@@ -462,8 +497,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         speedKmh = state.currentSpeedKmh,
                         fontSize = responsiveSpeedSize,
                         isOverSpeed = isOverSpeed,
-                        panelEstimateKmh = panelEstimateKmh,
-                        deviationPct = deviationPct
+                        panelEstimateKmh = effectivePanelEstimate,
+                        deviationPct = effectiveDeviationPct
                     )
                 }
 
@@ -477,7 +512,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         elapsedMillis = state.elapsedMillis,
                         displayedSocPct = displayedSocPct,
                         remainingRangeKm = remainingRangeKm,
+                        avgWhPerKm = bikeWhPerKm,
                         isLowBattery = isLowBattery,
+                        showTrip = settings.showCockpitTrip,
+                        showDuration = settings.showCockpitDuration,
+                        showBattery = settings.showCockpitBattery,
+                        showRange = settings.showCockpitRange,
+                        showAvgEfficiency = settings.showCockpitAvgEfficiency,
                         onBatteryClick = batteryClickHandler,
                         modifier = Modifier.weight(1f)
                     )
@@ -547,8 +588,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                                 speedKmh = state.currentSpeedKmh,
                                 fontSize = 116.sp,
                                 isOverSpeed = isOverSpeed,
-                                panelEstimateKmh = panelEstimateKmh,
-                                deviationPct = deviationPct
+                                panelEstimateKmh = effectivePanelEstimate,
+                                deviationPct = effectiveDeviationPct
                             )
                         }
 
@@ -557,7 +598,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             elapsedMillis = state.elapsedMillis,
                             displayedSocPct = displayedSocPct,
                             remainingRangeKm = remainingRangeKm,
+                            avgWhPerKm = bikeWhPerKm,
                             isLowBattery = isLowBattery,
+                            showTrip = settings.showCockpitTrip,
+                            showDuration = settings.showCockpitDuration,
+                            showBattery = settings.showCockpitBattery,
+                            showRange = settings.showCockpitRange,
+                            showAvgEfficiency = settings.showCockpitAvgEfficiency,
                             onBatteryClick = batteryClickHandler
                         )
                     }
@@ -574,8 +621,8 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                         speedKmh = state.currentSpeedKmh,
                         fontSize = 140.sp,
                         isOverSpeed = isOverSpeed,
-                        panelEstimateKmh = panelEstimateKmh,
-                        deviationPct = deviationPct
+                        panelEstimateKmh = effectivePanelEstimate,
+                        deviationPct = effectiveDeviationPct
                     )
                 }
 
@@ -584,7 +631,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     elapsedMillis = state.elapsedMillis,
                     displayedSocPct = displayedSocPct,
                     remainingRangeKm = remainingRangeKm,
+                    avgWhPerKm = bikeWhPerKm,
                     isLowBattery = isLowBattery,
+                    showTrip = settings.showCockpitTrip,
+                    showDuration = settings.showCockpitDuration,
+                    showBattery = settings.showCockpitBattery,
+                    showRange = settings.showCockpitRange,
+                    showAvgEfficiency = settings.showCockpitAvgEfficiency,
                     onBatteryClick = batteryClickHandler
                 )
             }
@@ -614,11 +667,14 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             onDismiss = { showQuickBatteryDialog = false },
             onSave = { newSoc ->
                 showQuickBatteryDialog = false
-                if (activeBike?.id == 1L || activeBike == null) {
+                if (activeBike?.id == settings.activeBikeId || activeBike == null) {
                     AppPreferences.setLastSocPct(newSoc)
                 }
                 scope.launch(Dispatchers.IO) {
-                    activeBike?.let { bike ->
+                    val targetBike = activeBike
+                        ?: bikeDao.getBikeByIdOnce(settings.activeBikeId)
+                        ?: bikeDao.getAllBikesOnce().firstOrNull()
+                    targetBike?.let { bike ->
                         bikeDao.updateBike(bike.copy(lastSocPct = newSoc))
                     }
                     EvSpeedWidgetProvider.requestUpdate(context)
@@ -1029,10 +1085,19 @@ private fun TripAndBatteryFooter(
     elapsedMillis: Long,
     displayedSocPct: Int,
     remainingRangeKm: Double,
+    avgWhPerKm: Double,
     isLowBattery: Boolean,
+    showTrip: Boolean,
+    showDuration: Boolean,
+    showBattery: Boolean,
+    showRange: Boolean,
+    showAvgEfficiency: Boolean,
     modifier: Modifier = Modifier,
     onBatteryClick: (() -> Unit)? = null
 ) {
+    if (!showTrip && !showDuration && !showBattery && !showRange && !showAvgEfficiency) {
+        return
+    }
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val filledSegments = (displayedSocPct / 10f).roundToInt().coerceIn(0, 10)
@@ -1042,94 +1107,129 @@ private fun TripAndBatteryFooter(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
+        if (showTrip || showDuration || showRange || showAvgEfficiency) {
             Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                Text(
-                    text = strings.tripLabel.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-                Text(
-                    text = Formatters.formatDistanceKm(distanceMeters),
-                    style = TabularMetricStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = "km",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-                Text(
-                    text = Formatters.formatDuration(elapsedMillis),
-                    style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                    color = if (elapsedMillis > 0L) palette.textPrimary else palette.textSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-            }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (showTrip) {
+                        Text(
+                            text = strings.tripLabel.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                        Text(
+                            text = Formatters.formatDistanceKm(distanceMeters),
+                            style = TabularMetricStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "km",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                    if (showTrip && showDuration) {
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                    if (showDuration) {
+                        Text(
+                            text = Formatters.formatDuration(elapsedMillis),
+                            style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                            color = if (elapsedMillis > 0L) palette.textPrimary else palette.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                }
 
-            Text(
-                text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = palette.accent,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .then(
-                    if (onBatteryClick != null) Modifier.clickable(onClick = onBatteryClick)
-                    else Modifier
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, palette.border, RoundedCornerShape(4.dp))
-                    .background(palette.background, RoundedCornerShape(4.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                for (index in 0 until 10) {
-                    val filled = index < filledSegments
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (filled) segmentColor else palette.surface)
-                    )
+                if (showRange || showAvgEfficiency) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (showRange) {
+                            Text(
+                                text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.accent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        if (showRange && showAvgEfficiency) {
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                        if (showAvgEfficiency) {
+                            Text(
+                                text = "${avgWhPerKm.roundToInt()} Wh/km",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
+        }
 
-            Text(
-                text = "$displayedSocPct%",
-                style = TabularMetricStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-                color = if (isLowBattery) palette.danger else palette.textPrimary
-            )
+        if (showBattery) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp))
+                    .then(
+                        if (onBatteryClick != null) Modifier.clickable(onClick = onBatteryClick)
+                        else Modifier
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, palette.border, RoundedCornerShape(4.dp))
+                        .background(palette.background, RoundedCornerShape(4.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (index in 0 until 10) {
+                        val filled = index < filledSegments
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (filled) segmentColor else palette.surface)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "$displayedSocPct%",
+                    style = TabularMetricStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (isLowBattery) palette.danger else palette.textPrimary
+                )
+            }
         }
     }
 }
@@ -1283,7 +1383,7 @@ private fun BatterySocSliderDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var socFloat by remember { mutableFloatStateOf(initialSocPct.coerceIn(0, 100).toFloat()) }
+    var socFloat by remember(initialSocPct) { mutableFloatStateOf(initialSocPct.coerceIn(0, 100).toFloat()) }
     val socInt = socFloat.roundToInt().coerceIn(0, 100)
     val estRange = EvRangeMath.estimateRemainingRangeKm(
         currentSocPct = socInt,

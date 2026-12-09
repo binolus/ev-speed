@@ -606,6 +606,11 @@ private fun TripRowItem(
                     text = "${trip.startSocPct}% -> ${trip.endSocPct}%",
                     textColor = palette.accent
                 )
+            } else if (trip.endSocPct != null) {
+                HistoryMetricChip(
+                    text = "${strings.batteryLabel} ${trip.endSocPct}%",
+                    textColor = palette.accent
+                )
             }
         }
     }

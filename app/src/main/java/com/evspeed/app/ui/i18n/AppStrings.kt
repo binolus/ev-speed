@@ -258,7 +258,21 @@ data class AppStrings(
     val autoLabel: String,
     val weeklyChartTitle: String,
     val avgShortLabel: String,
-    val baselineUnchangedHint: String
+    val baselineUnchangedHint: String,
+    val cockpitDisplayTitle: String,
+    val cockpitDisplayBody: String,
+    val toggleBikeSpeedoLabel: String,
+    val toggleCockpitTripLabel: String,
+    val toggleCockpitDurationLabel: String,
+    val toggleCockpitBatteryLabel: String,
+    val toggleCockpitRangeLabel: String,
+    val toggleCockpitAvgEffLabel: String,
+    val restoreModeMergeLabel: String,
+    val restoreModeReplaceLabel: String,
+    val restoreMergeHint: String,
+    val restoreReplaceHint: String,
+    val githubRepoLinkLabel: String,
+    val websiteLinkLabel: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -509,7 +523,21 @@ val IndonesianStrings = AppStrings(
     autoLabel = "Auto",
     weeklyChartTitle = "4 Minggu Terakhir",
     avgShortLabel = "Avg",
-    baselineUnchangedHint = "Baterai akhir disimpan (baseline Wh/km tetap)"
+    baselineUnchangedHint = "Baterai akhir disimpan (baseline Wh/km tetap)",
+    cockpitDisplayTitle = "Tampilan Kokpit",
+    cockpitDisplayBody = "Pilih informasi tambahan yang tampil di layar Kokpit selain speedometer utama.",
+    toggleBikeSpeedoLabel = "Estimasi Speedo Motor",
+    toggleCockpitTripLabel = "Jarak Trip (km)",
+    toggleCockpitDurationLabel = "Durasi Perjalanan",
+    toggleCockpitBatteryLabel = "Bar & % Sisa Baterai",
+    toggleCockpitRangeLabel = "Estimasi Jarak Tersisa",
+    toggleCockpitAvgEffLabel = "Efisiensi Rata-rata (Wh/km)",
+    restoreModeMergeLabel = "Gabung (Merge)",
+    restoreModeReplaceLabel = "Timpa Semua",
+    restoreMergeHint = "Data baru dari backup digabungkan tanpa menghapus data dan pengaturan saat ini (duplikat dilewati).",
+    restoreReplaceHint = "Seluruh data motor, trip, servis, dan pengaturan saat ini akan dihapus dan diganti isi backup.",
+    githubRepoLinkLabel = "Repositori GitHub",
+    websiteLinkLabel = "Website"
 )
 
 val EnglishStrings = AppStrings(
@@ -760,7 +788,21 @@ val EnglishStrings = AppStrings(
     autoLabel = "Auto",
     weeklyChartTitle = "Last 4 Weeks",
     avgShortLabel = "Avg",
-    baselineUnchangedHint = "End battery saved (Wh/km baseline unchanged)"
+    baselineUnchangedHint = "End battery saved (Wh/km baseline unchanged)",
+    cockpitDisplayTitle = "Cockpit Display",
+    cockpitDisplayBody = "Choose which extra metrics are shown on Cockpit alongside the main speedometer.",
+    toggleBikeSpeedoLabel = "Bike Speedo Estimate",
+    toggleCockpitTripLabel = "Trip Distance (km)",
+    toggleCockpitDurationLabel = "Trip Duration",
+    toggleCockpitBatteryLabel = "Remaining Battery Bar & %",
+    toggleCockpitRangeLabel = "Estimated Range",
+    toggleCockpitAvgEffLabel = "Avg Efficiency (Wh/km)",
+    restoreModeMergeLabel = "Merge",
+    restoreModeReplaceLabel = "Replace All",
+    restoreMergeHint = "New records from the backup are merged while keeping your current data and settings (duplicates skipped).",
+    restoreReplaceHint = "All current bikes, trips, service logs, and settings will be wiped and replaced with the backup.",
+    githubRepoLinkLabel = "GitHub Repository",
+    websiteLinkLabel = "Website"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings {
