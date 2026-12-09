@@ -1107,18 +1107,17 @@ private fun TripAndBatteryFooter(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (showTrip || showDuration || showRange || showAvgEfficiency) {
+        if (showTrip || showDuration) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (showTrip) {
+                if (showTrip) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = strings.tripLabel.uppercase(),
                             style = MaterialTheme.typography.labelMedium,
@@ -1137,57 +1136,43 @@ private fun TripAndBatteryFooter(
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
                     }
-                    if (showTrip && showDuration) {
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-                    if (showDuration) {
-                        Text(
-                            text = Formatters.formatDuration(elapsedMillis),
-                            style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                            color = if (elapsedMillis > 0L) palette.textPrimary else palette.textSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
                 }
+                if (showDuration) {
+                    Text(
+                        text = Formatters.formatDuration(elapsedMillis),
+                        style = TabularMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+                        color = if (elapsedMillis > 0L) palette.textPrimary else palette.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+            }
+        }
 
-                if (showRange || showAvgEfficiency) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (showRange) {
-                            Text(
-                                text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = palette.accent,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        if (showRange && showAvgEfficiency) {
-                            Text(
-                                text = "·",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary
-                            )
-                        }
-                        if (showAvgEfficiency) {
-                            Text(
-                                text = "${avgWhPerKm.roundToInt()} Wh/km",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+        if (showRange || showAvgEfficiency) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showRange) {
+                    Text(
+                        text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.accent,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                if (showAvgEfficiency) {
+                    Text(
+                        text = "${avgWhPerKm.roundToInt()} Wh/km",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

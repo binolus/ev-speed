@@ -135,3 +135,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 ## v1.3.1 (Completed): Crash Hotfix & Rate-Limit-Resilient Auto-Updater
 - **Fix `AppStrings` DEX 255-Parameter `VerifyError` Crash:** Converted `AppStrings` from a `data class` (260 constructor parameters in `v1.3.0`, exceeding Android ART's 255-register constructor limit) to `interface AppStrings` with `object IndonesianStrings` and `object EnglishStrings`.
 - **GitHub API 403 Rate-Limit Fallback (`GitHubUpdateManager.kt`):** When unauthenticated `api.github.com/repos/<repo>/releases/latest` returns HTTP 403/429 (60 req/hr shared-IP/CGNAT limit), automatically fall back to non-API `https://github.com/<repo>/releases/latest` redirect tag resolution + `HEAD` APK verification, plus surface a clear rate-limit message if all paths fail.
+
+---
+
+## v1.3.2 (Completed): Online Auto-Syncing Changelog & Cockpit Footer Layout Fix
+- **Online Changelog via `raw.githubusercontent.com` + Offline Cache (`ChangelogScreen.kt`):** Fetch release notes directly from `https://raw.githubusercontent.com/binolus/ev-speed/main/ROADMAP.md` (or dedicated `CHANGELOG.md`) to avoid GitHub API 403 rate limits and eliminate hardcoded changelog updates, parse completed versions into the existing Tesla changelog UI, and persist the latest fetched markdown in local cache so it remains readable offline.
+- **Fix Cockpit Footer Duration Clipping (`CockpitScreen.kt` `TripAndBatteryFooter`):** Split the single crowded horizontal row (`TRIP 0.00 km · 00:00` vs `Est. Range ~102 km · 30 Wh/km`) into 2 clean rows above the battery bar (Row 1: Trip distance & duration; Row 2: Est. Range left & Avg Efficiency `Wh/km` right), collapsing any row cleanly when its metrics are toggled off so `00:00` never clips on narrow portrait screens.

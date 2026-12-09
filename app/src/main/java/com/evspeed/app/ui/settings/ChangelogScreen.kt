@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -26,11 +27,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.BuildConfig
@@ -38,31 +43,33 @@ import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
-
-private enum class ChangelogBadgeType {
-    NEW,
-    FIX,
-    IMPROVEMENT
-}
-
-private data class ChangelogEntry(
-    val type: ChangelogBadgeType,
-    val title: String,
-    val description: String
-)
-
-private data class ReleaseChangelog(
-    val version: String,
-    val items: List<ChangelogEntry>
-)
+import com.evspeed.app.update.ChangelogBadgeType
+import com.evspeed.app.update.ChangelogEntry
+import com.evspeed.app.update.OnlineChangelogFetcher
+import com.evspeed.app.update.ReleaseChangelog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangelogScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
-    val releases = remember(settings.language) { buildChangelogData(settings.language) }
+    val fallbackReleases = remember(settings.language) { buildChangelogData(settings.language) }
+    var releases by remember(context, settings.language) {
+        val cached = OnlineChangelogFetcher.loadCached(context)
+        mutableStateOf(if (cached.isNotEmpty()) cached else fallbackReleases)
+    }
+    var isRefreshing by remember { mutableStateOf(true) }
+
+    LaunchedEffect(settings.githubRepo) {
+        isRefreshing = true
+        val fetched = OnlineChangelogFetcher.fetchAndCache(context, settings.githubRepo)
+        if (fetched.isNotEmpty()) {
+            releases = fetched
+        }
+        isRefreshing = false
+    }
 
     Scaffold(
         containerColor = palette.background,
@@ -101,6 +108,15 @@ fun ChangelogScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
         ) {
+            if (isRefreshing) {
+                item(key = "loading_indicator") {
+                    LinearProgressIndicator(
+                        color = palette.accent,
+                        trackColor = palette.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             items(releases, key = { it.version }) { rel ->
                 val isInstalled = rel.version == BuildConfig.VERSION_NAME
                 Surface(
