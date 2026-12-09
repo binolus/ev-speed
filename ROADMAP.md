@@ -129,3 +129,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Modular Cockpit Metrics Toggles + Avg Efficiency:** Add Settings toggles to show/hide individual non-speedo Cockpit metrics (Trip distance, Trip duration, Remaining battery bar/%, Range estimate) and add a toggleable **Avg Efficiency (`Wh/km`)** metric on Cockpit.
 - **Backup Restore Mode Choice (Merge vs Replace):** Add a choice in the restore confirmation dialog between **Replace All** (wipe-and-replace) and **Merge** (preserve current settings, match/remap bikes by name/plate, and deduplicate trips, service items/logs, and charging logs by timestamps/keys so existing records are not duplicated).
 - **Settings Footer Links (Repo & Website):** Add clickable links at the bottom of `SettingsScreen.kt` opening the GitHub repository (`https://github.com/binolus/ev-speed`) and the GitHub Pages static website (`https://binolus.github.io/ev-speed/`) in the browser.
+
+---
+
+## v1.3.1 (Completed): Crash Hotfix & Rate-Limit-Resilient Auto-Updater
+- **Fix `AppStrings` DEX 255-Parameter `VerifyError` Crash:** Converted `AppStrings` from a `data class` (260 constructor parameters in `v1.3.0`, exceeding Android ART's 255-register constructor limit) to `interface AppStrings` with `object IndonesianStrings` and `object EnglishStrings`.
+- **GitHub API 403 Rate-Limit Fallback (`GitHubUpdateManager.kt`):** When unauthenticated `api.github.com/repos/<repo>/releases/latest` returns HTTP 403/429 (60 req/hr shared-IP/CGNAT limit), automatically fall back to non-API `https://github.com/<repo>/releases/latest` redirect tag resolution + `HEAD` APK verification, plus surface a clear rate-limit message if all paths fail.

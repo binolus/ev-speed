@@ -52,6 +52,9 @@ object GitHubUpdateManager {
                 if (code == 404) {
                     return@withContext UpdateCheckResult.NoReleaseYet(cleanRepo)
                 }
+                if (code == 403 || code == 429) {
+                    return@withContext checkViaWebRedirectFallback(cleanRepo, currentVersion)
+                }
                 if (code !in 200..299) {
                     return@withContext UpdateCheckResult.Error("GitHub API merespons HTTP $code.")
                 }
@@ -104,6 +107,84 @@ object GitHubUpdateManager {
                 connection?.disconnect()
             }
         }
+    }
+
+    private fun checkViaWebRedirectFallback(
+        cleanRepo: String,
+        currentVersion: String
+    ): UpdateCheckResult {
+        var redirectConn: HttpURLConnection? = null
+        try {
+            val latestWebUrl = "https://github.com/$cleanRepo/releases/latest"
+            redirectConn = (URL(latestWebUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "EVSpeed-Android/$currentVersion")
+            }
+            val code = redirectConn.responseCode
+            val location = redirectConn.getHeaderField("Location")
+            val tagName = extractTagFromReleaseRedirect(location)
+                ?: return UpdateCheckResult.Error(
+                    "GitHub API rate limit (HTTP 403). Buka https://github.com/$cleanRepo/releases untuk cek update."
+                )
+
+            if (!UpdateVersionComparator.isNewerVersion(tagName, currentVersion)) {
+                return UpdateCheckResult.UpToDate(currentVersion)
+            }
+
+            val apkUrl = "https://github.com/$cleanRepo/releases/download/$tagName/EVSpeed-$tagName-release.apk"
+            val apkSize = probeApkSize(apkUrl, currentVersion)
+                ?: return UpdateCheckResult.Error(
+                    "Versi $tagName tersedia di GitHub, silakan unduh manual di https://github.com/$cleanRepo/releases/tag/$tagName"
+                )
+
+            return UpdateCheckResult.UpdateAvailable(
+                tagName = tagName,
+                releaseName = "EV Speed $tagName",
+                changelog = "Rilis $tagName tersedia (via fallback non-API).",
+                apkUrl = apkUrl,
+                apkSizeBytes = apkSize
+            )
+        } catch (_: Exception) {
+            return UpdateCheckResult.Error(
+                "GitHub API rate limit (HTTP 403). Buka https://github.com/$cleanRepo/releases untuk cek update."
+            )
+        } finally {
+            redirectConn?.disconnect()
+        }
+    }
+
+    private fun probeApkSize(apkUrl: String, currentVersion: String): Long? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "EVSpeed-Android/$currentVersion")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) conn.contentLengthLong.coerceAtLeast(0L) else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    internal fun extractTagFromReleaseRedirect(location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        val marker = "/releases/tag/"
+        val idx = location.indexOf(marker)
+        if (idx < 0) return null
+        val rawTag = location.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim('/')
+        return rawTag.takeIf { it.isNotEmpty() }
     }
 
     suspend fun downloadApk(
