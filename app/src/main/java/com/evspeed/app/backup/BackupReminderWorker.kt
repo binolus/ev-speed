@@ -35,8 +35,9 @@ class BackupReminderWorker(
 
         val now = System.currentTimeMillis()
         val lastBackup = settings.lastBackupAtMillis
+        val referenceTime = if (lastBackup > 0L) lastBackup else settings.firstInstallAtMillis
         val intervalMs = TimeUnit.DAYS.toMillis(REMINDER_INTERVAL_DAYS)
-        if (lastBackup == 0L || (now - lastBackup) >= intervalMs) {
+        if (referenceTime > 0L && (now - referenceTime) >= intervalMs) {
             postReminderNotification(applicationContext, settings.language)
         }
         return Result.success()

@@ -131,7 +131,7 @@ class EvSpeedWidgetProvider : AppWidgetProvider() {
 
         val tracking = TrackingRepository.uiState.value
         val isRecording = tracking.isRecording
-        val socPct = if (isRecording && tracking.activeStartSocPct != null) {
+        val socPct = if (isRecording && tracking.activeStartSocPct != null && tracking.activeBikeId == bikeId) {
             EvRangeMath.estimateRemainingSocPct(
                 startSocPct = tracking.activeStartSocPct,
                 distanceKm = tracking.distanceMeters / 1000.0,

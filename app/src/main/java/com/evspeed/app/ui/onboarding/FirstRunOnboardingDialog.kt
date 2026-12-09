@@ -32,8 +32,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
@@ -55,6 +60,8 @@ import com.evspeed.app.media.AvatarCropDialog
 import com.evspeed.app.media.AvatarStorage
 import com.evspeed.app.media.LocalAvatarImage
 import com.evspeed.app.navigation.NavigationNotificationListener
+import com.evspeed.app.tracking.EvRangeMath
+import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +90,7 @@ fun FirstRunOnboardingDialog(
     var voltageText by remember { mutableStateOf(initSettings.batteryVoltage.toString()) }
     var ahText by remember { mutableStateOf(initSettings.batteryAh.toString()) }
     var odoText by remember { mutableStateOf(initSettings.baseOdometerKm.toString()) }
+    var recordedGpsKm by remember { mutableDoubleStateOf(0.0) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var locationGranted by remember {
@@ -91,17 +99,42 @@ fun FirstRunOnboardingDialog(
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var listenerReady by remember {
+        mutableStateOf(NavigationNotificationListener.isEnabled(context))
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                listenerReady = NavigationNotificationListener.isEnabled(context)
+                locationGranted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            bikeDao.getBikeByIdOnce(initSettings.activeBikeId) ?: bikeDao.getAllBikesOnce().firstOrNull()
+        val (loaded, gpsKm) = withContext(Dispatchers.IO) {
+            val bike = bikeDao.getBikeByIdOnce(initSettings.activeBikeId) ?: bikeDao.getAllBikesOnce().firstOrNull()
+            val gps = if (bike != null) {
+                (db.tripDao().getTotalDistanceMetersByBikeOnce(bike.id) ?: 0.0) / 1000.0
+            } else {
+                0.0
+            }
+            bike to gps
         }
+        recordedGpsKm = gpsKm
         if (loaded != null) {
             activeBike = loaded
             bikeName = loaded.name
             voltageText = loaded.batteryVoltage.toString()
             ahText = loaded.batteryAh.toString()
-            odoText = loaded.baseOdometerKm.toString()
+            odoText = Formatters.formatOdometerKm(loaded.baseOdometerKm + gpsKm)
         } else {
             bikeName = "Motor EV Utama"
         }
@@ -117,7 +150,6 @@ fun FirstRunOnboardingDialog(
                     sourceUri = uri
                 )
                 if (bmp != null) {
-                    pendingCropBitmap?.recycle()
                     pendingCropBitmap = bmp
                 }
             }
@@ -129,26 +161,21 @@ fun FirstRunOnboardingDialog(
             bitmap = bmp,
             onDismiss = {
                 pendingCropBitmap = null
-                bmp.recycle()
             },
             onConfirm = { zoom, panXRatio, panYRatio ->
                 pendingCropBitmap = null
                 scope.launch {
-                    try {
-                        val saved = AvatarStorage.saveCroppedImage(
-                            context = context,
-                            sourceBitmap = bmp,
-                            zoom = zoom,
-                            panXRatio = panXRatio,
-                            panYRatio = panYRatio,
-                            prefix = "rider",
-                            previousPath = riderPhotoPath
-                        )
-                        if (saved != null) {
-                            riderPhotoPath = saved
-                        }
-                    } finally {
-                        bmp.recycle()
+                    val saved = AvatarStorage.saveCroppedImage(
+                        context = context,
+                        sourceBitmap = bmp,
+                        zoom = zoom,
+                        panXRatio = panXRatio,
+                        panYRatio = panYRatio,
+                        prefix = "rider",
+                        previousPath = riderPhotoPath
+                    )
+                    if (saved != null) {
+                        riderPhotoPath = saved
                     }
                 }
             }
@@ -314,7 +341,6 @@ fun FirstRunOnboardingDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
-                        val listenerReady = NavigationNotificationListener.isEnabled(context)
                         OutlinedButton(
                             onClick = { NavigationNotificationListener.openSettings(context) },
                             shape = RoundedCornerShape(4.dp),
@@ -354,13 +380,19 @@ fun FirstRunOnboardingDialog(
                             val v = voltageText.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: 72.0
                             val ah = ahText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: 48.0
                             val whKm = activeBike?.avgWhPerKm ?: initSettings.avgWhPerKm.takeIf { it in 5.0..120.0 } ?: 24.0
-                            val odo = odoText.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                            val enteredTotalOdo = odoText.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                            val storedBaseOdo = EvRangeMath.computeBaseOdometerFromTotal(
+                                enteredTotalKm = enteredTotalOdo,
+                                recordedGpsKm = recordedGpsKm
+                            )
 
                             AppPreferences.setRiderName(cleanRider)
                             AppPreferences.setRiderPhotoPath(riderPhotoPath)
                             AppPreferences.setBatterySpec(v, ah)
                             AppPreferences.setAvgWhPerKm(whKm)
-                            AppPreferences.setBaseOdometerKm(odo)
+                            if ((activeBike?.id ?: initSettings.activeBikeId) == 1L) {
+                                AppPreferences.setBaseOdometerKm(storedBaseOdo)
+                            }
                             AppPreferences.setOnboardingCompleted(true)
 
                             withContext(Dispatchers.IO) {
@@ -372,7 +404,7 @@ fun FirstRunOnboardingDialog(
                                             batteryVoltage = v,
                                             batteryAh = ah,
                                             avgWhPerKm = whKm,
-                                            baseOdometerKm = odo
+                                            baseOdometerKm = storedBaseOdo
                                         )
                                     )
                                 }

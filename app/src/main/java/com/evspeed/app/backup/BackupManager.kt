@@ -65,7 +65,8 @@ object BackupManager {
             )
             val json = BackupCodec.encode(payload)
 
-            val outStream = context.contentResolver.openOutputStream(uri)
+            val outStream = (context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri))
                 ?: throw IllegalStateException("Cannot write to selected file URI.")
             outStream.use { stream ->
                 stream.write(json.toByteArray(Charsets.UTF_8))

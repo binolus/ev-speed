@@ -1,12 +1,22 @@
 package com.evspeed.app.tile
 
+import android.Manifest
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.content.ContextCompat
 import com.evspeed.app.MainActivity
+import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.tracking.LocationTrackingService
 import com.evspeed.app.tracking.TrackingRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class TripQuickTileService : TileService() {
 
@@ -28,23 +38,59 @@ class TripQuickTileService : TileService() {
                 foreground = false
             )
             updateTile(isRecording = false)
-        } else {
-            runCatching {
-                LocationTrackingService.sendAction(
-                    context = this,
-                    action = LocationTrackingService.ACTION_START_RECORDING,
-                    foreground = true,
-                    startSocPct = settings.lastSocPct,
-                    bikeId = settings.activeBikeId
-                )
-                updateTile(isRecording = true)
-            }.onFailure {
-                val launch = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return
+        }
+
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine) {
+            launchMainApp()
+            updateTile(isRecording = false)
+            return
+        }
+
+        CoroutineScope(Dispatchers.IO).launch {
+            val db = AppDatabase.getInstance(applicationContext)
+            val activeBike = db.bikeDao().getBikeByIdOnce(settings.activeBikeId)
+                ?: db.bikeDao().getAllBikesOnce().firstOrNull()
+            val targetBikeId = activeBike?.id ?: settings.activeBikeId
+            val targetSoc = activeBike?.lastSocPct ?: settings.lastSocPct
+
+            withContext(Dispatchers.Main.immediate) {
+                runCatching {
+                    LocationTrackingService.sendAction(
+                        context = this@TripQuickTileService,
+                        action = LocationTrackingService.ACTION_START_RECORDING,
+                        foreground = true,
+                        startSocPct = targetSoc,
+                        bikeId = targetBikeId
+                    )
+                    updateTile(isRecording = true)
+                }.onFailure {
+                    updateTile(isRecording = false)
+                    launchMainApp()
                 }
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(launch)
             }
+        }
+    }
+
+    private fun launchMainApp() {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                0,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            startActivityAndCollapse(pendingIntent)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(launch)
         }
     }
 

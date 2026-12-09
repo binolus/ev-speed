@@ -33,6 +33,9 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE id = :tripId LIMIT 1")
     fun observeTripById(tripId: Long): Flow<TripEntity?>
 
+    @Query("SELECT id FROM trips WHERE bikeId = :bikeId ORDER BY startedAtMillis DESC LIMIT 1")
+    suspend fun getLatestTripIdByBikeOnce(bikeId: Long): Long?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrip(trip: TripEntity): Long
 

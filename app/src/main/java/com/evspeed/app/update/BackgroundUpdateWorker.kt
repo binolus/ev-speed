@@ -43,8 +43,10 @@ class BackgroundUpdateWorker(
 
         if (check is UpdateCheckResult.UpdateAvailable) {
             if (check.tagName != settings.lastNotifiedVersion) {
-                postUpdateNotification(applicationContext, check.tagName, settings.language)
-                AppPreferences.setLastNotifiedVersion(check.tagName)
+                val posted = postUpdateNotification(applicationContext, check.tagName, settings.language)
+                if (posted) {
+                    AppPreferences.setLastNotifiedVersion(check.tagName)
+                }
             }
         }
         return Result.success()
@@ -54,18 +56,18 @@ class BackgroundUpdateWorker(
         context: Context,
         tagName: String,
         language: AppLanguage
-    ) {
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
 
         val isEnglish = language == AppLanguage.EN
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -111,6 +113,7 @@ class BackgroundUpdateWorker(
             .build()
 
         manager.notify(NOTIFICATION_ID, notification)
+        return true
     }
 
     companion object {

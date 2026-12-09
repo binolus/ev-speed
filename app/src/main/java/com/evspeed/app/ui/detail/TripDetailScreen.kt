@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -311,7 +312,17 @@ fun TripDetailScreen(
                 currentTrip.startSocPct != null &&
                 currentBike != null
             ) {
+                val isLatestTripForBike by produceState(
+                    initialValue = false,
+                    key1 = currentTrip.id,
+                    key2 = currentTrip.bikeId
+                ) {
+                    value = withContext(Dispatchers.IO) {
+                        dao.getLatestTripIdByBikeOnce(currentTrip.bikeId) == currentTrip.id
+                    }
+                }
                 WhKmCalibrationCard(
+                    tripId = currentTrip.id,
                     startSocPct = currentTrip.startSocPct,
                     initialEndSocPct = currentTrip.endSocPct ?: currentTrip.startSocPct,
                     distanceKm = currentTrip.distanceMeters / 1000.0,
@@ -324,13 +335,13 @@ fun TripDetailScreen(
                                 bikeDao.updateBike(
                                     currentBike.copy(
                                         avgWhPerKm = newWhKm ?: currentBike.avgWhPerKm,
-                                        lastSocPct = newEndSoc
+                                        lastSocPct = if (isLatestTripForBike) newEndSoc else currentBike.lastSocPct
                                     )
                                 )
                             }
                             if (currentBike.id == settings.activeBikeId) {
                                 if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
-                                AppPreferences.setLastSocPct(newEndSoc)
+                                if (isLatestTripForBike) AppPreferences.setLastSocPct(newEndSoc)
                             }
                             EvSpeedWidgetProvider.requestUpdate(context)
                         }
@@ -758,6 +769,7 @@ private fun SpeedProfileChartCard(
 
 @Composable
 private fun WhKmCalibrationCard(
+    tripId: Long,
     startSocPct: Int,
     initialEndSocPct: Int,
     distanceKm: Double,
@@ -767,8 +779,9 @@ private fun WhKmCalibrationCard(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var endSocFloat by remember(initialEndSocPct) { mutableFloatStateOf(initialEndSocPct.toFloat()) }
-    var savedBanner by remember { mutableStateOf(false) }
+    val baselineBeforeEdit = remember(tripId) { currentBaselineWhKm }
+    var endSocFloat by remember(tripId, initialEndSocPct) { mutableFloatStateOf(initialEndSocPct.toFloat()) }
+    var savedBanner by remember(tripId) { mutableStateOf(false) }
 
     val endSocInt = endSocFloat.roundToInt().coerceIn(0, startSocPct)
     val actualWhKm = EvRangeMath.calculateActualWhPerKm(
@@ -863,7 +876,7 @@ private fun WhKmCalibrationCard(
             ) {
                 val blendedWhKm = actualWhKm?.let {
                     EvRangeMath.blendWhPerKmBaseline(
-                        currentBaselineWhKm = currentBaselineWhKm,
+                        currentBaselineWhKm = baselineBeforeEdit,
                         tripActualWhKm = it,
                         tripDistanceKm = distanceKm
                     )
@@ -876,7 +889,7 @@ private fun WhKmCalibrationCard(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} -> ${String.format(java.util.Locale.US, "%.1f", blendedWhKm)} Wh/km",
+                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", baselineBeforeEdit)} -> ${String.format(java.util.Locale.US, "%.1f", blendedWhKm)} Wh/km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.accent
                         )
@@ -894,6 +907,7 @@ private fun WhKmCalibrationCard(
                         onSaveBaseline(endSocInt, blendedWhKm)
                         savedBanner = true
                     },
+                    enabled = !savedBanner,
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accent,

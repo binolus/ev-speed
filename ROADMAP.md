@@ -97,3 +97,25 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 ## v1.2.1 (Completed): Vela Maps Live HUD Parser & Sync Fix
 - **Vela Maps Live Notification Parsing:** Fixed `GoogleMapsNotificationParser` to parse `"In 175 m · Turn right"` titles cleanly and ignore ETA `"Arrive HH.mm"` metadata when inferring turn direction.
 - **Cockpit Notification Re-Sync:** Added `NavigationNotificationListener.syncActive` on Cockpit resume so already-active Vela Maps or Google Maps navigation notifications appear immediately.
+
+---
+
+## v1.2.2 (Completed): Bugfix & Stability Release
+- **Critical (Android 14/15/16 Crashes):**
+  - Fix `TripQuickTileService` `startActivityAndCollapse(Intent)` crash on API 34+ (use `PendingIntent`).
+  - Fix `ForegroundServiceDidNotStartInTimeException` and stuck tile state when location permission is missing.
+  - Guard `LocationTrackingService` `startForeground(..., FOREGROUND_SERVICE_TYPE_LOCATION)` against `SecurityException` when triggered from Widget/Tile without background location permission.
+- **High (GPS Accuracy, Battery, Hang, OOM & Data Integrity):**
+  - Fix slow-speed distance & route point loss in `SpeedFilter.kt` (`deltaMeters < 3.0 m` discarding movement while still advancing `lastAcceptedLat/Lng`).
+  - Fix background GPS drain and in-flight trip save race condition in `LocationTrackingService.kt` (stop location updates cleanly when idle; protect Room insert from `ACTION_STOP_PASSIVE` cancellation; snapshot `recordingStartMillis`).
+  - Fix Android 13+ `ReverseGeocoderHelper` infinite hang on `onError()` when offline.
+  - Fix `AvatarStorage` full-res bitmap OOM (`inSampleSize` downsampling) and unsafe `Bitmap.recycle()` on square 1x-zoom saves or dialog dismissal.
+  - Fix multi-bike & odometer integrity: disable switching/deleting bikes while recording in `ProfileScreen`, fix non-active bike and reopened onboarding odometer double-counting, fix `TripQuickTileService` overwriting Bike 2 SOC with global `lastSocPct`, and refresh Onboarding Step 3 Notification Access on resume.
+  - Fix `TripDetailScreen` historical trip calibration overwriting current live bike SOC and allowing repeated double-blending on the same trip.
+  - Fix `UpdateDownloadManager` null-cursor infinite loop and read actual downloaded APK URI (`COLUMN_LOCAL_URI`).
+- **Medium & Minor (Backup, HUD, Auto-Pause & UI Polish):**
+  - Truncate overwritten SAF JSON backups cleanly (`openOutputStream(uri, "wt")`) and prevent Day-0 false 30-day backup reminder on fresh install.
+  - Only persist `lastNotifiedVersion` in `BackgroundUpdateWorker` when notification permission is granted and notification is actually posted.
+  - Fix `GoogleMapsNotificationParser` matching decimal distances (`1.25 km`) as ETA and clear stale HUD in `NavigationNotificationListener.scanActiveNotifications()` when no active navigation exists.
+  - Reset/expire stale `lastReportedSpeedKmh` in `LocationTrackingService` so Auto-Pause activates when GPS drops in tunnels/garages.
+  - Preserve decimal precision in battery/Wh/km/calibration dialogs, make multi-field dialogs (`BikeEditorDialog`, `ServiceItemEditorDialog`, `BikePickerDialog`) scrollable, fix widget cross-bike SOC mismatch (`EvSpeedWidgetProvider` checking `tracking.activeBikeId == bikeId`) and stuck `"Stop Trip"` on zero-fix stop, fix `ServiceScreen` default EV service item seeding timing (wait for Room to emit actual bike/GPS odometer instead of seeding at `0.0` GPS km), and respect app language in `Formatters` dates.

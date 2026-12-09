@@ -94,4 +94,29 @@ class SpeedFilterTest {
         assertEquals(1, filter.getRecordedPoints().size)
         assertEquals(0.0, spike.distanceMeters, 0.001)
     }
+
+    @Test
+    fun `accumulates distance and route points during slow-speed crawling`() {
+        val filter = SpeedFilter()
+        var lat = -6.9000
+        val lng = 107.6000
+        // ~2.0 m/s -> ~2.0 meters per 1s tick (< 3.0m minStepMeters per tick, but 20m total over 10 ticks)
+        val deltaLatPerTick = 2.0 / 111_195.0
+        var lastDist = 0.0
+        for (i in 0..10) {
+            val res = filter.processSample(
+                lat = lat,
+                lng = lng,
+                rawSpeedMps = 2.0f,
+                accuracyMeters = 5f,
+                timestampMillis = 1_000L + i * 1_000L,
+                recordRoute = true
+            )
+            assertTrue(res.accepted)
+            lastDist = res.distanceMeters
+            lat += deltaLatPerTick
+        }
+        assertEquals(20.0, lastDist, 2.5)
+        assertTrue(filter.getRecordedPoints().size >= 5)
+    }
 }

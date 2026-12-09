@@ -47,6 +47,7 @@ data class AppSettings(
     val smartKeepScreenOn: Boolean = true,
     val backupReminderEnabled: Boolean = true,
     val lastBackupAtMillis: Long = 0L,
+    val firstInstallAtMillis: Long = 0L,
     val onboardingCompleted: Boolean = false
 ) {
     val batteryCapacityWh: Double
@@ -87,6 +88,7 @@ object AppPreferences {
     private const val KEY_SMART_KEEP_SCREEN_ON = "smart_keep_screen_on"
     private const val KEY_BACKUP_REMINDER_ENABLED = "backup_reminder_enabled"
     private const val KEY_LAST_BACKUP_AT_MILLIS = "last_backup_at_millis"
+    private const val KEY_FIRST_INSTALL_AT_MILLIS = "first_install_at_millis"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
     private var prefs: SharedPreferences? = null
@@ -98,6 +100,14 @@ object AppPreferences {
         if (prefs != null) return
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
+        val storedFirstInstall = sp.getLong(KEY_FIRST_INSTALL_AT_MILLIS, 0L)
+        val firstInstallAt = if (storedFirstInstall > 0L) {
+            storedFirstInstall
+        } else {
+            val now = System.currentTimeMillis()
+            sp.edit().putLong(KEY_FIRST_INSTALL_AT_MILLIS, now).apply()
+            now
+        }
         _settings.value = AppSettings(
             isDarkTheme = sp.getBoolean(KEY_DARK_THEME, true),
             baseOdometerKm = Double.fromBits(sp.getLong(KEY_BASE_ODOMETER, 0.0.toBits())).coerceAtLeast(0.0),
@@ -133,6 +143,7 @@ object AppPreferences {
             smartKeepScreenOn = sp.getBoolean(KEY_SMART_KEEP_SCREEN_ON, true),
             backupReminderEnabled = sp.getBoolean(KEY_BACKUP_REMINDER_ENABLED, true),
             lastBackupAtMillis = sp.getLong(KEY_LAST_BACKUP_AT_MILLIS, 0L).coerceAtLeast(0L),
+            firstInstallAtMillis = firstInstallAt,
             onboardingCompleted = sp.getBoolean(
                 KEY_ONBOARDING_COMPLETED,
                 sp.getBoolean(KEY_EV_ITEMS_SEEDED, false) || sp.getBoolean(KEY_BIKE_SETTINGS_MIGRATED, false)

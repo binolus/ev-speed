@@ -28,6 +28,8 @@ class SpeedFilter(
     private var topSpeedKmh: Float = 0f
     private var lastAcceptedLat: Double? = null
     private var lastAcceptedLng: Double? = null
+    private var lastRecordedLat: Double? = null
+    private var lastRecordedLng: Double? = null
     private var lastAcceptedTimeMillis: Long? = null
     private var recordingStartTimeMillis: Long? = null
     private val recordedPoints = ArrayList<RoutePoint>()
@@ -38,6 +40,8 @@ class SpeedFilter(
         topSpeedKmh = 0f
         lastAcceptedLat = null
         lastAcceptedLng = null
+        lastRecordedLat = null
+        lastRecordedLng = null
         lastAcceptedTimeMillis = null
         recordingStartTimeMillis = startTimeMillis
         recordedPoints.clear()
@@ -123,13 +127,20 @@ class SpeedFilter(
             if (smoothedSpeedKmh > topSpeedKmh) {
                 topSpeedKmh = smoothedSpeedKmh
             }
-            if (prevLat == null || prevLng == null) {
+            if (lastRecordedLat == null || lastRecordedLng == null) {
                 recordedPoints.add(RoutePoint(lat, lng, smoothedSpeedKmh, timestampMillis))
+                lastRecordedLat = lat
+                lastRecordedLng = lng
                 pointAdded = true
-            } else if (deltaMeters >= minStepMeters) {
-                totalDistanceMeters += deltaMeters
-                recordedPoints.add(RoutePoint(lat, lng, smoothedSpeedKmh, timestampMillis))
-                pointAdded = true
+            } else {
+                val routeStepMeters = haversineMeters(lastRecordedLat!!, lastRecordedLng!!, lat, lng)
+                if (routeStepMeters >= minStepMeters) {
+                    totalDistanceMeters += routeStepMeters
+                    recordedPoints.add(RoutePoint(lat, lng, smoothedSpeedKmh, timestampMillis))
+                    lastRecordedLat = lat
+                    lastRecordedLng = lng
+                    pointAdded = true
+                }
             }
         }
 

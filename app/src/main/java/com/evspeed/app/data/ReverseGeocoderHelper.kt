@@ -7,6 +7,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -26,15 +27,30 @@ object ReverseGeocoderHelper {
     }
 
     private suspend fun fetchApi33(geocoder: Geocoder, lat: Double, lng: Double): Address? {
-        return suspendCancellableCoroutine { cont ->
-            try {
-                geocoder.getFromLocation(lat, lng, 1) { addresses ->
-                    if (cont.isActive) {
-                        cont.resume(addresses.firstOrNull())
-                    }
+        return withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine { cont ->
+                try {
+                    geocoder.getFromLocation(
+                        lat,
+                        lng,
+                        1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) {
+                                if (cont.isActive) {
+                                    cont.resume(addresses.firstOrNull())
+                                }
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (cont.isActive) {
+                                    cont.resume(null)
+                                }
+                            }
+                        }
+                    )
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resume(null)
                 }
-            } catch (_: Exception) {
-                if (cont.isActive) cont.resume(null)
             }
         }
     }

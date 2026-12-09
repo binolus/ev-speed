@@ -62,6 +62,7 @@ import com.evspeed.app.service.DocumentReminderEvaluator
 import com.evspeed.app.service.DocumentType
 import com.evspeed.app.service.ServiceStatusCalculator
 import com.evspeed.app.tracking.EvRangeMath
+import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.ui.Formatters
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.service.BaseOdometerDialog
@@ -69,6 +70,7 @@ import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -99,6 +101,7 @@ fun ProfileScreen(
     val activeBikeId = activeBike?.id ?: settings.activeBikeId
     val gpsMetersNullable by tripDao.observeTotalDistanceMetersByBike(activeBikeId)
         .collectAsStateWithLifecycle(initialValue = 0.0)
+    val trackingState by TrackingRepository.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var riderNameDraft by remember(settings.riderName) { mutableStateOf(settings.riderName) }
@@ -114,7 +117,6 @@ fun ProfileScreen(
                     sourceUri = uri
                 )
                 if (bmp != null) {
-                    pendingCropBitmap?.recycle()
                     pendingCropBitmap = bmp
                 }
             }
@@ -129,7 +131,7 @@ fun ProfileScreen(
     var showBatteryDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     var showAddBikeDialog by remember { mutableStateOf(false) }
-    var bikeToEdit by remember { mutableStateOf<BikeEntity?>(null) }
+    var bikeToEdit by remember { mutableStateOf<Pair<BikeEntity, Double>?>(null) }
     var bikeToDelete by remember { mutableStateOf<BikeEntity?>(null) }
 
     Column(
@@ -297,7 +299,9 @@ fun ProfileScreen(
                         border = if (isSelected) BorderStroke(1.dp, palette.accent) else null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { AppPreferences.setActiveBikeId(bike.id) }
+                            .clickable(enabled = !trackingState.isRecording) {
+                                AppPreferences.setActiveBikeId(bike.id)
+                            }
                     ) {
                         Row(
                             modifier = Modifier
@@ -338,7 +342,14 @@ fun ProfileScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
-                                    onClick = { bikeToEdit = bike },
+                                    onClick = {
+                                        scope.launch {
+                                            val bikeGpsKm = withContext(Dispatchers.IO) {
+                                                (tripDao.getTotalDistanceMetersByBikeOnce(bike.id) ?: 0.0) / 1000.0
+                                            }
+                                            bikeToEdit = bike to bikeGpsKm
+                                        }
+                                    },
                                     modifier = Modifier.size(38.dp)
                                 ) {
                                     Icon(
@@ -351,6 +362,7 @@ fun ProfileScreen(
                                 if (bikes.size > 1) {
                                     IconButton(
                                         onClick = { bikeToDelete = bike },
+                                        enabled = !trackingState.isRecording,
                                         modifier = Modifier.size(38.dp)
                                     ) {
                                         Icon(
@@ -551,26 +563,21 @@ fun ProfileScreen(
             bitmap = bmp,
             onDismiss = {
                 pendingCropBitmap = null
-                bmp.recycle()
             },
             onConfirm = { zoom, panXRatio, panYRatio ->
                 pendingCropBitmap = null
                 scope.launch {
-                    try {
-                        val saved = AvatarStorage.saveCroppedImage(
-                            context = context,
-                            sourceBitmap = bmp,
-                            zoom = zoom,
-                            panXRatio = panXRatio,
-                            panYRatio = panYRatio,
-                            prefix = "rider",
-                            previousPath = settings.riderPhotoPath
-                        )
-                        if (saved != null) {
-                            AppPreferences.setRiderPhotoPath(saved)
-                        }
-                    } finally {
-                        bmp.recycle()
+                    val saved = AvatarStorage.saveCroppedImage(
+                        context = context,
+                        sourceBitmap = bmp,
+                        zoom = zoom,
+                        panXRatio = panXRatio,
+                        panYRatio = panYRatio,
+                        prefix = "rider",
+                        previousPath = settings.riderPhotoPath
+                    )
+                    if (saved != null) {
+                        AppPreferences.setRiderPhotoPath(saved)
                     }
                 }
             }
@@ -683,7 +690,7 @@ fun ProfileScreen(
         )
     }
 
-    bikeToEdit?.let { editing ->
+    bikeToEdit?.let { (editing, editGpsKm) ->
         BikeEditorDialog(
             title = strings.editBikeTitle,
             initialName = editing.name,
@@ -691,18 +698,14 @@ fun ProfileScreen(
             initialVoltage = editing.batteryVoltage,
             initialAh = editing.batteryAh,
             initialAvgWhPerKm = editing.avgWhPerKm,
-            initialBaseOdoKm = if (editing.id == activeBikeId) editing.baseOdometerKm + gpsKm else editing.baseOdometerKm,
+            initialBaseOdoKm = editing.baseOdometerKm + editGpsKm,
             onDismiss = { bikeToEdit = null },
             onSave = { name, plate, volt, ah, whPerKm, odo ->
                 bikeToEdit = null
-                val storedBaseOdo = if (editing.id == activeBikeId) {
-                    EvRangeMath.computeBaseOdometerFromTotal(
-                        enteredTotalKm = odo,
-                        recordedGpsKm = gpsKm
-                    )
-                } else {
-                    odo
-                }
+                val storedBaseOdo = EvRangeMath.computeBaseOdometerFromTotal(
+                    enteredTotalKm = odo,
+                    recordedGpsKm = editGpsKm
+                )
                 scope.launch(Dispatchers.IO) {
                     if (editing.id == 1L) AppPreferences.setBaseOdometerKm(storedBaseOdo)
                     bikeDao.updateBike(
@@ -839,6 +842,16 @@ private fun openDatePicker(
     ).show()
 }
 
+private fun formatDecimalInput(value: Double): String {
+    if (!value.isFinite()) return "0"
+    val roundedInt = value.roundToInt()
+    return if (kotlin.math.abs(value - roundedInt) < 0.05) {
+        roundedInt.toString()
+    } else {
+        String.format(Locale.US, "%.1f", value)
+    }
+}
+
 @Composable
 private fun BatteryConfigDialog(
     initialVoltage: Double,
@@ -850,9 +863,9 @@ private fun BatteryConfigDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var voltInput by remember { mutableStateOf(initialVoltage.roundToInt().toString()) }
-    var ahInput by remember { mutableStateOf(initialAh.roundToInt().toString()) }
-    var whPerKmInput by remember { mutableStateOf(initialAvgWhPerKm.roundToInt().toString()) }
+    var voltInput by remember { mutableStateOf(formatDecimalInput(initialVoltage)) }
+    var ahInput by remember { mutableStateOf(formatDecimalInput(initialAh)) }
+    var whPerKmInput by remember { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
     var tariffInput by remember { mutableStateOf(initialTariff.toString()) }
 
     val previewV = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
@@ -866,7 +879,10 @@ private fun BatteryConfigDialog(
         textContentColor = palette.textSecondary,
         title = { Text(strings.batteryConfigTitle) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = voltInput,
@@ -943,9 +959,9 @@ private fun BikeEditorDialog(
     val strings = LocalAppStrings.current
     var name by remember { mutableStateOf(initialName) }
     var plate by remember { mutableStateOf(initialPlate) }
-    var voltInput by remember { mutableStateOf(initialVoltage.roundToInt().toString()) }
-    var ahInput by remember { mutableStateOf(initialAh.roundToInt().toString()) }
-    var whPerKmInput by remember { mutableStateOf(initialAvgWhPerKm.roundToInt().toString()) }
+    var voltInput by remember { mutableStateOf(formatDecimalInput(initialVoltage)) }
+    var ahInput by remember { mutableStateOf(formatDecimalInput(initialAh)) }
+    var whPerKmInput by remember { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
     var odoInput by remember { mutableStateOf(Formatters.formatOdometerKm(initialBaseOdoKm)) }
 
     AlertDialog(
@@ -955,7 +971,10 @@ private fun BikeEditorDialog(
         textContentColor = palette.textSecondary,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1038,10 +1057,10 @@ private fun SpeedoCalibrationDialog(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     var panelInput by remember {
-        mutableStateOf(if (initialPanelKmh > 0f) initialPanelKmh.roundToInt().toString() else "")
+        mutableStateOf(if (initialPanelKmh > 0f) formatDecimalInput(initialPanelKmh.toDouble()) else "")
     }
     var gpsInput by remember {
-        mutableStateOf(if (initialGpsKmh > 0f) initialGpsKmh.roundToInt().toString() else "")
+        mutableStateOf(if (initialGpsKmh > 0f) formatDecimalInput(initialGpsKmh.toDouble()) else "")
     }
 
     val pVal = panelInput.replace(',', '.').toFloatOrNull() ?: 0f
@@ -1055,7 +1074,10 @@ private fun SpeedoCalibrationDialog(
         textContentColor = palette.textSecondary,
         title = { Text(strings.calibrationTitle) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = strings.calibrationEmptyBody,
                     style = MaterialTheme.typography.bodyMedium,

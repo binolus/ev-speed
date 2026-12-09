@@ -39,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class LocationTrackingService : Service() {
@@ -49,10 +50,13 @@ class LocationTrackingService : Service() {
     private val autoPauseTracker = AutoPauseTracker()
 
     private var isLocationUpdatesActive = false
+    private var isPassiveRequested = false
+    private var isSavingTrip = false
     private var isRecording = false
     private var recordingStartMillis = 0L
     private var activeElapsedMillis = 0L
     private var lastTickMillis = 0L
+    private var lastLocationFixMillis = 0L
     private var lastReportedSpeedKmh = 0f
     private var activeStartSocPct: Int? = null
     private var activeBikeId: Long = 1L
@@ -70,6 +74,7 @@ class LocationTrackingService : Service() {
             val rawSpeed = if (location.hasSpeed()) location.speed else null
             val altitude = if (location.hasAltitude()) location.altitude else null
             val now = System.currentTimeMillis()
+            lastLocationFixMillis = now
 
             val signalState = when {
                 accuracy == null -> GpsSignalState.SEARCHING
@@ -183,6 +188,7 @@ class LocationTrackingService : Service() {
     }
 
     private fun startPassiveListening() {
+        isPassiveRequested = true
         if (!hasLocationPermission()) {
             TrackingRepository.updateState {
                 it.copy(gpsSignal = GpsSignalState.PERMISSION_REQUIRED)
@@ -195,7 +201,8 @@ class LocationTrackingService : Service() {
     }
 
     private fun stopPassiveIfIdle() {
-        if (!isRecording) {
+        isPassiveRequested = false
+        if (!isRecording && !isSavingTrip) {
             stopLocationUpdates()
             stopSelf()
         }
@@ -220,10 +227,40 @@ class LocationTrackingService : Service() {
 
         if (isRecording) return
 
+        val notification = buildNotification(speedKmh = 0f, distanceMeters = 0.0, isAutoPaused = false)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            TrackingRepository.updateState {
+                it.copy(
+                    isRecording = false,
+                    gpsSignal = GpsSignalState.PERMISSION_REQUIRED,
+                    errorMessage = if (isEnglish) {
+                        "Unable to start background tracking. Open EV Speed and grant location permission."
+                    } else {
+                        "Gagal memulai perekaman latar belakang. Buka EV Speed dan aktifkan izin lokasi."
+                    }
+                )
+            }
+            EvSpeedWidgetProvider.requestUpdate(this)
+            stopSelf()
+            return
+        }
+
         val now = System.currentTimeMillis()
         recordingStartMillis = now
         activeElapsedMillis = 0L
         lastTickMillis = now
+        lastLocationFixMillis = 0L
+        lastReportedSpeedKmh = 0f
         activeStartSocPct = startSocPct
         activeBikeId = bikeId
         autoPauseTracker.reset()
@@ -238,17 +275,6 @@ class LocationTrackingService : Service() {
                     bikeDao.updateBike(bike.copy(lastSocPct = startSocPct))
                 }
             }
-        }
-
-        val notification = buildNotification(speedKmh = 0f, distanceMeters = 0.0, isAutoPaused = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
 
         requestLocationUpdates()
@@ -314,12 +340,18 @@ class LocationTrackingService : Service() {
                     }
                 )
             }
+            EvSpeedWidgetProvider.requestUpdate(this)
             stopForeground(STOP_FOREGROUND_REMOVE)
+            if (!isPassiveRequested) {
+                stopLocationUpdates()
+                stopSelf()
+            }
             return
         }
 
         val recordedStartSoc = activeStartSocPct
         val tripBikeId = activeBikeId
+        val tripStartMillis = recordingStartMillis
         activeStartSocPct = null
         autoPauseTracker.reset()
 
@@ -354,7 +386,11 @@ class LocationTrackingService : Service() {
             )
         }
 
+        if (!isPassiveRequested) {
+            stopLocationUpdates()
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
+        isSavingTrip = true
 
         val db = AppDatabase.getInstance(applicationContext)
         val dao = db.tripDao()
@@ -363,56 +399,66 @@ class LocationTrackingService : Service() {
         val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
 
         serviceScope.launch(Dispatchers.IO) {
-            val activeBike = bikeDao.getBikeByIdOnce(tripBikeId)
-            val fallbackSettings = AppPreferences.settings.value
-            val whPerKm = activeBike?.avgWhPerKm ?: fallbackSettings.avgWhPerKm
-            val capWh = activeBike?.batteryCapacityWh ?: fallbackSettings.batteryCapacityWh
+            try {
+                val activeBike = bikeDao.getBikeByIdOnce(tripBikeId)
+                val fallbackSettings = AppPreferences.settings.value
+                val whPerKm = activeBike?.avgWhPerKm ?: fallbackSettings.avgWhPerKm
+                val capWh = activeBike?.batteryCapacityWh ?: fallbackSettings.batteryCapacityWh
 
-            val computedEndSoc = recordedStartSoc?.let { startSoc ->
-                EvRangeMath.estimateRemainingSocPct(
-                    startSocPct = startSoc,
-                    distanceKm = distanceMeters / 1000.0,
-                    whPerKm = whPerKm,
-                    capacityWh = capWh
+                val computedEndSoc = recordedStartSoc?.let { startSoc ->
+                    EvRangeMath.estimateRemainingSocPct(
+                        startSocPct = startSoc,
+                        distanceKm = distanceMeters / 1000.0,
+                        whPerKm = whPerKm,
+                        capacityWh = capWh
+                    )
+                }
+                if (computedEndSoc != null) {
+                    AppPreferences.setLastSocPct(computedEndSoc)
+                    if (activeBike != null) {
+                        bikeDao.updateBike(activeBike.copy(lastSocPct = computedEndSoc))
+                    }
+                }
+
+                val placeholderStart = if (isEnglish) "Resolving origin..." else "Mencari lokasi awal..."
+                val placeholderEnd = if (isEnglish) "Resolving destination..." else "Mencari lokasi tujuan..."
+                val entity = TripEntity(
+                    startedAtMillis = tripStartMillis,
+                    endedAtMillis = endMillis,
+                    distanceMeters = distanceMeters,
+                    durationMillis = effectiveDurationMillis,
+                    avgSpeedKmh = avgSpeedKmh,
+                    topSpeedKmh = topSpeedKmh,
+                    startLat = startLat,
+                    startLng = startLng,
+                    endLat = endLat,
+                    endLng = endLng,
+                    startAddress = placeholderStart,
+                    endAddress = placeholderEnd,
+                    routeJson = RoutePointCodec.encode(effectivePoints),
+                    startSocPct = recordedStartSoc,
+                    endSocPct = computedEndSoc,
+                    bikeId = tripBikeId
                 )
-            }
-            if (computedEndSoc != null) {
-                AppPreferences.setLastSocPct(computedEndSoc)
-                if (activeBike != null) {
-                    bikeDao.updateBike(activeBike.copy(lastSocPct = computedEndSoc))
+                val insertedId = dao.insertTrip(entity)
+
+                TrackingRepository.updateState { it.copy(isSaving = false) }
+                TrackingRepository.emitSavedTrip(insertedId)
+                EvSpeedWidgetProvider.requestUpdate(appContext)
+
+                val startName = ReverseGeocoderHelper.resolvePlaceName(appContext, startLat, startLng)
+                val endName = ReverseGeocoderHelper.resolvePlaceName(appContext, endLat, endLng)
+                dao.updateAddresses(insertedId, startName, endName)
+                ServiceReminderNotifier.checkAndNotify(appContext)
+            } finally {
+                withContext(Dispatchers.Main.immediate) {
+                    isSavingTrip = false
+                    if (!isRecording && !isPassiveRequested) {
+                        stopLocationUpdates()
+                        stopSelf()
+                    }
                 }
             }
-
-            val placeholderStart = if (isEnglish) "Resolving origin..." else "Mencari lokasi awal..."
-            val placeholderEnd = if (isEnglish) "Resolving destination..." else "Mencari lokasi tujuan..."
-            val entity = TripEntity(
-                startedAtMillis = recordingStartMillis,
-                endedAtMillis = endMillis,
-                distanceMeters = distanceMeters,
-                durationMillis = effectiveDurationMillis,
-                avgSpeedKmh = avgSpeedKmh,
-                topSpeedKmh = topSpeedKmh,
-                startLat = startLat,
-                startLng = startLng,
-                endLat = endLat,
-                endLng = endLng,
-                startAddress = placeholderStart,
-                endAddress = placeholderEnd,
-                routeJson = RoutePointCodec.encode(effectivePoints),
-                startSocPct = recordedStartSoc,
-                endSocPct = computedEndSoc,
-                bikeId = tripBikeId
-            )
-            val insertedId = dao.insertTrip(entity)
-
-            TrackingRepository.updateState { it.copy(isSaving = false) }
-            TrackingRepository.emitSavedTrip(insertedId)
-            EvSpeedWidgetProvider.requestUpdate(appContext)
-
-            val startName = ReverseGeocoderHelper.resolvePlaceName(appContext, startLat, startLng)
-            val endName = ReverseGeocoderHelper.resolvePlaceName(appContext, endLat, endLng)
-            dao.updateAddresses(insertedId, startName, endName)
-            ServiceReminderNotifier.checkAndNotify(appContext)
         }
     }
 
@@ -427,6 +473,10 @@ class LocationTrackingService : Service() {
                 lastTickMillis = now
 
                 val settings = AppPreferences.settings.value
+                val isStaleGps = lastLocationFixMillis == 0L || (now - lastLocationFixMillis) >= STALE_GPS_TIMEOUT_MS
+                if (isStaleGps) {
+                    lastReportedSpeedKmh = 0f
+                }
                 val isPaused = autoPauseTracker.update(
                     enabled = settings.autoPauseEnabled,
                     pauseDelaySec = settings.autoPauseThresholdSec,
@@ -448,7 +498,8 @@ class LocationTrackingService : Service() {
                     it.copy(
                         elapsedMillis = activeElapsedMillis,
                         isAutoPaused = isPaused,
-                        avgSpeedKmh = avg
+                        avgSpeedKmh = avg,
+                        currentSpeedKmh = if (isStaleGps) 0f else it.currentSpeedKmh
                     )
                 }
             }
@@ -549,6 +600,7 @@ class LocationTrackingService : Service() {
     companion object {
         private const val CHANNEL_ID = "ev_speed_tracking"
         private const val NOTIFICATION_ID = 101
+        private const val STALE_GPS_TIMEOUT_MS = 5_000L
 
         const val ACTION_START_PASSIVE = "com.evspeed.app.action.START_PASSIVE"
         const val ACTION_STOP_PASSIVE = "com.evspeed.app.action.STOP_PASSIVE"

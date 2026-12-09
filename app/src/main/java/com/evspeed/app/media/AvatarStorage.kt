@@ -233,9 +233,7 @@ object AvatarStorage {
             }.getOrDefault(0f)
         } ?: 0f
 
-        val decoded = context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            BitmapFactory.decodeStream(input)
-        } ?: return@withContext null
+        val decoded = decodeSampledBitmap(context, sourceUri, maxDim) ?: return@withContext null
 
         val oriented = if (rotation != 0f) {
             val matrix = Matrix().apply { postRotate(rotation) }
@@ -277,7 +275,7 @@ object AvatarStorage {
         )
         val finalBitmap = if (cropped.width != MAX_DIM_PX || cropped.height != MAX_DIM_PX) {
             val resized = Bitmap.createScaledBitmap(cropped, MAX_DIM_PX, MAX_DIM_PX, true)
-            if (resized !== cropped) cropped.recycle()
+            if (resized !== cropped && cropped !== sourceBitmap) cropped.recycle()
             resized
         } else {
             cropped
@@ -290,7 +288,7 @@ object AvatarStorage {
             }
             true
         }.getOrDefault(false)
-        finalBitmap.recycle()
+        if (finalBitmap !== sourceBitmap) finalBitmap.recycle()
 
         if (!ok) {
             outFile.delete()
@@ -313,9 +311,7 @@ object AvatarStorage {
         previousPath: String?
     ): String? {
         return withContext(Dispatchers.IO) {
-            val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
-                ?: return@withContext null
-            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
+            val decoded = decodeSampledBitmap(context, sourceUri, MAX_DIM_PX) ?: return@withContext null
             val scaled = scaleDownIfNeeded(decoded, MAX_DIM_PX)
 
             val dir = File(context.filesDir, AVATAR_DIR).apply { mkdirs() }
@@ -339,6 +335,27 @@ object AvatarStorage {
         runCatching {
             val file = File(path)
             if (file.exists()) file.delete()
+        }
+    }
+
+    private fun decodeSampledBitmap(context: Context, sourceUri: Uri, reqMaxDim: Int): Bitmap? {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, boundsOpts)
+        }
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        var sampleSize = 1
+        if (rawW > reqMaxDim || rawH > reqMaxDim) {
+            var halfW = rawW / 2
+            var halfH = rawH / 2
+            while (halfW / sampleSize >= reqMaxDim && halfH / sampleSize >= reqMaxDim) {
+                sampleSize *= 2
+            }
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        return context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, decodeOpts)
         }
     }
 

@@ -78,4 +78,22 @@ class GoogleMapsNotificationParserTest {
         assertEquals("18:50", liveVela.etaText)
         assertEquals("13 min | 6.2 km", liveVela.remainingText)
     }
+
+    @Test
+    fun parse_decimalDistance_isNotMisparsedAsEta() {
+        val parsed = GoogleMapsNotificationParser.parse(
+            title = "300 m · Belok kanan",
+            text = "12 min · 1.25 km"
+        )
+        assertNotNull(parsed)
+        assertEquals("", parsed!!.etaText)
+        assertEquals("12 min | 1.25 km", parsed.remainingText)
+
+        val withExplicitEta = GoogleMapsNotificationParser.parse(
+            title = "In 200 m · Turn left",
+            text = "10 min · 1.25 km · Arrive 08.30"
+        )
+        assertNotNull(withExplicitEta)
+        assertEquals("08:30", withExplicitEta!!.etaText)
+    }
 }

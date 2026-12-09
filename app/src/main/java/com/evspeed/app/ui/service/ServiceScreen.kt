@@ -105,9 +105,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         if (activeBikeId == 1L && !settings.evItemsSeeded) {
             withContext(Dispatchers.IO) {
                 if (serviceDao.getItemsByBikeOnce(1L).isEmpty()) {
+                    val primaryBike = bikeDao.getBikeByIdOnce(1L)
+                    val primaryGpsKm = (tripDao.getTotalDistanceMetersByBikeOnce(1L) ?: 0.0) / 1000.0
+                    val trueOdoKm = (primaryBike?.baseOdometerKm ?: settings.baseOdometerKm) + primaryGpsKm
                     serviceDao.insertItems(
                         ServiceStatusCalculator.defaultEvServiceItems(
-                            currentOdometerKm = currentOdoKm,
+                            currentOdometerKm = trueOdoKm,
                             bikeId = 1L
                         )
                     )
@@ -1094,7 +1097,10 @@ private fun ServiceItemEditorDialog(
         textContentColor = palette.textSecondary,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1172,7 +1178,10 @@ private fun LogServiceDialog(
         textContentColor = palette.textSecondary,
         title = { Text("${strings.logServiceTitlePrefix} $displayName") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = odoInput,
                     onValueChange = { odoInput = it },

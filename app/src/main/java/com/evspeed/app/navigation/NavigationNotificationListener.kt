@@ -72,6 +72,10 @@ class NavigationNotificationListener : NotificationListenerService() {
             val navSbn = activeNotifications?.firstOrNull { isSupportedNavNotification(it) }
             if (navSbn != null) {
                 handleNavNotification(navSbn)
+            } else {
+                activeSourcePackage = null
+                activeNotificationKey = null
+                NavigationHudRepository.clear()
             }
         }
     }

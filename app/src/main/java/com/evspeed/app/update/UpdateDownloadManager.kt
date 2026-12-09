@@ -64,17 +64,20 @@ object UpdateDownloadManager {
 
         val query = DownloadManager.Query().setFilterById(downloadId)
         while (true) {
-            dm.query(query)?.use { cursor ->
-                if (!cursor.moveToFirst()) {
+            val cursor = dm.query(query)
+                ?: return@withContext DownloadOutcome.Failed("DownloadManager query failed")
+            cursor.use {
+                if (!it.moveToFirst()) {
                     return@withContext DownloadOutcome.Failed("Download canceled")
                 }
-                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                val downloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val statusIdx = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val downloadedIdx = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalIdx = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val localUriIdx = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
 
-                val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else DownloadManager.STATUS_FAILED
-                val downloaded = if (downloadedIdx >= 0) cursor.getLong(downloadedIdx) else 0L
-                val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+                val status = if (statusIdx >= 0) it.getInt(statusIdx) else DownloadManager.STATUS_FAILED
+                val downloaded = if (downloadedIdx >= 0) it.getLong(downloadedIdx) else 0L
+                val total = if (totalIdx >= 0) it.getLong(totalIdx) else -1L
 
                 if (total > 0L) {
                     val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
@@ -83,12 +86,21 @@ object UpdateDownloadManager {
 
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
+                        val localUriStr = if (localUriIdx >= 0) it.getString(localUriIdx) else null
+                        val actualFile = localUriStr
+                            ?.let { raw -> Uri.parse(raw).path }
+                            ?.let { path -> File(path) }
+                            ?.takeIf { file -> file.exists() }
+                            ?: targetFile
+                        if (!actualFile.exists()) {
+                            return@withContext DownloadOutcome.Failed("Downloaded APK file not found")
+                        }
                         onProgress(100)
-                        return@withContext DownloadOutcome.Ready(targetFile)
+                        return@withContext DownloadOutcome.Ready(actualFile)
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                        val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
+                        val reasonIdx = it.getColumnIndex(DownloadManager.COLUMN_REASON)
+                        val reason = if (reasonIdx >= 0) it.getInt(reasonIdx) else -1
                         return@withContext DownloadOutcome.Failed("Download failed (code $reason)")
                     }
                 }

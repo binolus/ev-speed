@@ -1,5 +1,7 @@
 package com.evspeed.app.ui
 
+import com.evspeed.app.data.AppLanguage
+import com.evspeed.app.data.AppPreferences
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,18 +41,34 @@ object Formatters {
         }
     }
 
-    fun formatDateTime(timestampMillis: Long): String {
-        val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID"))
+    private fun localeFor(language: AppLanguage): Locale {
+        return when (language) {
+            AppLanguage.EN -> Locale.US
+            AppLanguage.ID -> Locale("id", "ID")
+        }
+    }
+
+    fun formatDateTime(
+        timestampMillis: Long,
+        language: AppLanguage = AppPreferences.settings.value.language
+    ): String {
+        val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", localeFor(language))
         return formatter.format(Date(timestampMillis))
     }
 
-    fun formatDateOnly(timestampMillis: Long): String {
-        val formatter = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID"))
+    fun formatDateOnly(
+        timestampMillis: Long,
+        language: AppLanguage = AppPreferences.settings.value.language
+    ): String {
+        val formatter = SimpleDateFormat("dd MMM yyyy", localeFor(language))
         return formatter.format(Date(timestampMillis))
     }
 
-    fun formatTimeOnly(timestampMillis: Long): String {
-        val formatter = SimpleDateFormat("HH:mm", Locale("id", "ID"))
+    fun formatTimeOnly(
+        timestampMillis: Long,
+        language: AppLanguage = AppPreferences.settings.value.language
+    ): String {
+        val formatter = SimpleDateFormat("HH:mm", localeFor(language))
         return formatter.format(Date(timestampMillis))
     }
 

@@ -18,7 +18,7 @@ object GoogleMapsNotificationParser {
     )
 
     private val etaPhraseRegex = Regex(
-        pattern = "(?:arrive|tiba|eta)\\s*\\d{1,2}[:.]\\d{2}",
+        pattern = "(?:arrive|tiba|eta)\\s*(\\d{1,2}[:.]\\d{2})",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -27,8 +27,13 @@ object GoogleMapsNotificationParser {
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
-    private val etaRegex = Regex(
-        pattern = "\\b(\\d{1,2}[:.]\\d{2})\\b"
+    private val etaColonRegex = Regex(
+        pattern = "\\b(\\d{1,2}:\\d{2})\\b"
+    )
+
+    private val etaDotRegex = Regex(
+        pattern = "\\b(\\d{1,2}\\.\\d{2})\\b(?!\\s*(?:km|m|mi|ft|yd|min|mnt|menit|hr|jam)\\b)",
+        options = setOf(RegexOption.IGNORE_CASE)
     )
 
     private val remainingRegex = Regex(
@@ -89,8 +94,7 @@ object GoogleMapsNotificationParser {
             .filter { it.isNotEmpty() }
             .joinToString(" | ")
 
-        val etaMatch = etaRegex.find(metadataPool)
-        val etaText = etaMatch?.groupValues?.getOrNull(1)?.replace('.', ':').orEmpty()
+        val etaText = extractValidEta(metadataPool)
 
         val remCandidates = remainingRegex.findAll(metadataPool)
             .map { it.groupValues[1].trim() }
@@ -113,6 +117,24 @@ object GoogleMapsNotificationParser {
             etaText = etaText,
             remainingText = remainingText
         )
+    }
+
+    private fun extractValidEta(pool: String): String {
+        val candidates = sequence {
+            etaPhraseRegex.findAll(pool).forEach { yield(it.groupValues[1]) }
+            etaColonRegex.findAll(pool).forEach { yield(it.groupValues[1]) }
+            etaDotRegex.findAll(pool).forEach { yield(it.groupValues[1]) }
+        }
+        for (raw in candidates) {
+            val normalized = raw.replace('.', ':')
+            val parts = normalized.split(':')
+            val hour = parts.getOrNull(0)?.toIntOrNull() ?: continue
+            val minute = parts.getOrNull(1)?.toIntOrNull() ?: continue
+            if (hour in 0..23 && minute in 0..59) {
+                return normalized
+            }
+        }
+        return ""
     }
 
     fun inferDirection(rawText: String): ManeuverDirection {
