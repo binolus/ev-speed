@@ -3,9 +3,11 @@ package com.evspeed.app.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -130,16 +133,41 @@ fun PostTripSyncDialog(
                             color = palette.accent
                         )
                     }
-                    Slider(
-                        value = endSocFloat,
-                        onValueChange = { endSocFloat = it },
-                        valueRange = 0f..maxSocFloat,
-                        colors = SliderDefaults.colors(
-                            thumbColor = palette.accent,
-                            activeTrackColor = palette.accent,
-                            inactiveTrackColor = palette.background
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { endSocFloat = (endSocInt - 1).coerceIn(0, maxSocFloat.toInt()).toFloat() },
+                            enabled = endSocInt > 0,
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Text("-", color = palette.textPrimary)
+                        }
+                        Slider(
+                            value = endSocFloat,
+                            onValueChange = { endSocFloat = it },
+                            valueRange = 0f..maxSocFloat,
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.accent,
+                                activeTrackColor = palette.accent,
+                                inactiveTrackColor = palette.background
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
-                    )
+                        OutlinedButton(
+                            onClick = { endSocFloat = (endSocInt + 1).coerceIn(0, maxSocFloat.toInt()).toFloat() },
+                            enabled = endSocInt < maxSocFloat.toInt(),
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Text("+", color = palette.textPrimary)
+                        }
+                    }
                 }
 
                 if (startSocPct != null && tripDistanceKm >= 1.0) {

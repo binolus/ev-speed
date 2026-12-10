@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -528,6 +530,7 @@ private fun DateGroupHeader(group: TripDateGroup) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TripRowItem(
     trip: TripEntity,
@@ -589,9 +592,9 @@ private fun TripRowItem(
             )
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             HistoryMetricChip(
                 text = "${strings.durationShortLabel} ${Formatters.formatDuration(trip.durationMillis)}",
@@ -603,7 +606,7 @@ private fun TripRowItem(
             )
             if (trip.startSocPct != null && trip.endSocPct != null) {
                 HistoryMetricChip(
-                    text = "${trip.startSocPct}% -> ${trip.endSocPct}%",
+                    text = "${trip.startSocPct}%→${trip.endSocPct}%",
                     textColor = palette.accent
                 )
             } else if (trip.endSocPct != null) {
@@ -639,7 +642,8 @@ private fun HistoryMetricChip(
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = textColor,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
         )
     }
 }

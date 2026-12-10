@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1407,16 +1408,41 @@ private fun BatterySocSliderDialog(
                     )
                 }
 
-                Slider(
-                    value = socFloat,
-                    onValueChange = { socFloat = it },
-                    valueRange = 0f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accent,
-                        activeTrackColor = palette.accent,
-                        inactiveTrackColor = palette.background
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { socFloat = (socInt - 1).coerceIn(0, 100).toFloat() },
+                        enabled = socInt > 0,
+                        shape = RoundedCornerShape(4.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Text("-", color = palette.textPrimary)
+                    }
+                    Slider(
+                        value = socFloat,
+                        onValueChange = { socFloat = it },
+                        valueRange = 0f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.background
+                        ),
+                        modifier = Modifier.weight(1f)
                     )
-                )
+                    OutlinedButton(
+                        onClick = { socFloat = (socInt + 1).coerceIn(0, 100).toFloat() },
+                        enabled = socInt < 100,
+                        shape = RoundedCornerShape(4.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Text("+", color = palette.textPrimary)
+                    }
+                }
 
                 if (showPresets) {
                     Row(
