@@ -10,12 +10,14 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
-import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.evspeed.app.R
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
@@ -26,12 +28,15 @@ import com.evspeed.app.navigation.NavigationNotificationListener
 import com.evspeed.app.tracking.LocationTrackingService
 import com.evspeed.app.tracking.TrackingRepository
 import com.evspeed.app.tracking.TrackingUiState
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback, DefaultLifecycleObserver {
 
@@ -46,6 +51,7 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
     private var lastTemplateRecording: Boolean = false
     private var lastTemplateDark: Boolean = true
     private var lastTemplateLang: AppLanguage = AppLanguage.ID
+    private var awaitingAareStopSync: Boolean = false
 
     init {
         lifecycle.addObserver(this)
@@ -60,10 +66,63 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         }
 
         if (hasLocationPermission()) {
-            LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_START_PASSIVE)
+            runCatching {
+                LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_START_PASSIVE)
+            }
         }
 
-        val bikeDao = AppDatabase.getInstance(carContext).bikeDao()
+        val db = AppDatabase.getInstance(carContext)
+        val bikeDao = db.bikeDao()
+        val tripDao = db.tripDao()
+
+        screenScope.launch {
+            TrackingRepository.savedTripEvents.collect { savedTripId ->
+                if (!awaitingAareStopSync) return@collect
+                awaitingAareStopSync = false
+
+                val syncPayload = withContext(Dispatchers.IO) {
+                    val trip = tripDao.observeTripById(savedTripId).first() ?: return@withContext null
+                    val bike = bikeDao.getBikeByIdOnce(trip.bikeId)
+                        ?: bikeDao.getAllBikesOnce().firstOrNull()
+                        ?: return@withContext null
+                    val gpsKm = (tripDao.getTotalDistanceMetersByBikeOnce(bike.id) ?: 0.0) / 1000.0
+                    Triple(trip, bike, bike.baseOdometerKm + gpsKm)
+                } ?: return@collect
+
+                val (trip, bike, totalOdoKm) = syncPayload
+                val settingsNow = AppPreferences.settings.value
+                screenManager.push(
+                    EvSpeedCarPostTripSyncScreen(
+                        carContext = carContext,
+                        startSocPct = trip.startSocPct,
+                        initialEndSocPct = trip.endSocPct ?: bike.lastSocPct,
+                        tripDistanceKm = trip.distanceMeters / 1000.0,
+                        totalOdometerKm = totalOdoKm,
+                        capacityWh = bike.batteryCapacityWh,
+                        currentBaselineWhKm = bike.avgWhPerKm,
+                        autoCalibrateEnabled = settingsNow.autoCalibrateWhKm,
+                        onSave = { newEndSoc, newWhKm ->
+                            val updatedWh = newWhKm ?: bike.avgWhPerKm
+                            if (bike.id == 1L || bike.id == AppPreferences.settings.value.activeBikeId) {
+                                AppPreferences.setLastSocPct(newEndSoc)
+                                if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
+                            }
+                            screenScope.launch(Dispatchers.IO) {
+                                tripDao.updateEndSocPct(trip.id, newEndSoc)
+                                bikeDao.updateBike(
+                                    bike.copy(
+                                        lastSocPct = newEndSoc,
+                                        avgWhPerKm = updatedWh
+                                    )
+                                )
+                                EvSpeedWidgetProvider.requestUpdate(carContext)
+                            }
+                        }
+                    )
+                )
+            }
+        }
+
         screenScope.launch {
             combine(
                 TrackingRepository.uiState,
@@ -99,7 +158,9 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         }
         surfaceContainer = null
         if (!TrackingRepository.uiState.value.isRecording) {
-            LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_STOP_PASSIVE)
+            runCatching {
+                LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_STOP_PASSIVE)
+            }
         }
     }
 
@@ -108,66 +169,58 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         val isEnglish = settings.language == AppLanguage.EN
         val isRecording = TrackingRepository.uiState.value.isRecording
 
-        val recordTitle = when {
-            isRecording && isEnglish -> "Stop"
-            isRecording -> "Stop"
-            isEnglish -> "Start"
-            else -> "Mulai"
-        }
-        val themeTitle = when {
-            settings.isDarkTheme && isEnglish -> "Day"
-            settings.isDarkTheme -> "Siang"
-            isEnglish -> "Night"
-            else -> "Malam"
-        }
+        val themeIconRes = if (settings.isDarkTheme) R.drawable.ic_car_light_mode else R.drawable.ic_car_dark_mode
+        val themeIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, themeIconRes)).build()
+        val stopIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_stop)).build()
 
-        val recordAction = Action.Builder()
-            .setTitle(recordTitle)
-            .setBackgroundColor(if (isRecording) CarColor.RED else CarColor.BLUE)
-            .setOnClickListener { toggleRecording() }
-            .build()
-
-        val themeAction = Action.Builder()
-            .setTitle(themeTitle)
-            .setOnClickListener {
-                AppPreferences.setDarkTheme(!AppPreferences.settings.value.isDarkTheme)
-            }
-            .build()
-
-        val actionStrip = ActionStrip.Builder()
-            .addAction(recordAction)
-            .addAction(themeAction)
-            .build()
-
-        return NavigationTemplate.Builder()
-            .setActionStrip(actionStrip)
-            .build()
+        return buildNavigationTemplate(
+            isRecording = isRecording,
+            isEnglish = isEnglish,
+            themeIcon = themeIcon,
+            stopIcon = stopIcon,
+            onStartClick = { openStartSocScreen() },
+            onStopClick = { stopRecording() },
+            onToggleTheme = { AppPreferences.setDarkTheme(!AppPreferences.settings.value.isDarkTheme) }
+        )
     }
 
-    private fun toggleRecording() {
-        val isRecording = TrackingRepository.uiState.value.isRecording
-        if (isRecording) {
+    private fun openStartSocScreen() {
+        if (!hasLocationPermission()) return
+        val settings = AppPreferences.settings.value
+        val bike = latestBike
+        val initialSoc = bike?.lastSocPct ?: settings.lastSocPct
+        val whPerKm = bike?.avgWhPerKm ?: settings.avgWhPerKm
+        val capacityWh = bike?.batteryCapacityWh ?: settings.batteryCapacityWh
+        val targetBikeId = bike?.id ?: settings.activeBikeId
+
+        screenManager.push(
+            EvSpeedCarStartSocScreen(
+                carContext = carContext,
+                initialSocPct = initialSoc,
+                avgWhPerKm = whPerKm,
+                batteryCapacityWh = capacityWh,
+                onStartWithSoc = { chosenSoc ->
+                    runCatching {
+                        LocationTrackingService.sendAction(
+                            context = carContext,
+                            action = LocationTrackingService.ACTION_START_RECORDING,
+                            foreground = true,
+                            startSocPct = chosenSoc,
+                            bikeId = targetBikeId
+                        )
+                    }
+                }
+            )
+        )
+    }
+
+    private fun stopRecording() {
+        awaitingAareStopSync = true
+        runCatching {
             LocationTrackingService.sendAction(
                 context = carContext,
                 action = LocationTrackingService.ACTION_STOP_RECORDING,
                 foreground = false
-            )
-            return
-        }
-        if (!hasLocationPermission()) return
-
-        val settings = AppPreferences.settings.value
-        val bike = latestBike
-        val targetBikeId = bike?.id ?: settings.activeBikeId
-        val startSoc = bike?.lastSocPct ?: settings.lastSocPct
-
-        runCatching {
-            LocationTrackingService.sendAction(
-                context = carContext,
-                action = LocationTrackingService.ACTION_START_RECORDING,
-                foreground = true,
-                startSocPct = startSoc,
-                bikeId = targetBikeId
             )
         }
     }
@@ -231,4 +284,45 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         val hud: NavigationHudState,
         val activeBike: BikeEntity?
     )
+
+    companion object {
+        internal fun buildNavigationTemplate(
+            isRecording: Boolean,
+            isEnglish: Boolean,
+            themeIcon: CarIcon,
+            stopIcon: CarIcon,
+            onStartClick: () -> Unit,
+            onStopClick: () -> Unit,
+            onToggleTheme: () -> Unit
+        ): NavigationTemplate {
+            val stripBuilder = ActionStrip.Builder()
+            if (!isRecording) {
+                val startTitle = if (isEnglish) "Start" else "Mulai"
+                stripBuilder.addAction(
+                    Action.Builder()
+                        .setTitle(startTitle)
+                        .setOnClickListener(onStartClick)
+                        .build()
+                )
+            } else {
+                stripBuilder.addAction(
+                    Action.Builder()
+                        .setIcon(stopIcon)
+                        .setOnClickListener(onStopClick)
+                        .build()
+                )
+            }
+
+            stripBuilder.addAction(
+                Action.Builder()
+                    .setIcon(themeIcon)
+                    .setOnClickListener(onToggleTheme)
+                    .build()
+            )
+
+            return NavigationTemplate.Builder()
+                .setActionStrip(stripBuilder.build())
+                .build()
+        }
+    }
 }
