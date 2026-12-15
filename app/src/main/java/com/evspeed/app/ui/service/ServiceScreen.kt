@@ -42,12 +42,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,7 +100,6 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val batteryCapWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
     val currentOdoKm = baseOdoKm + gpsKm
-    val trackingState by TrackingRepository.uiState.collectAsStateWithLifecycle()
 
     // Seed 8 default EV items for the primary bike if not yet seeded
     LaunchedEffect(activeBikeId, settings.evItemsSeeded) {
@@ -120,7 +121,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showAddChargeDialog by remember { mutableStateOf(false) }
     var showBaseOdoDialog by remember { mutableStateOf(false) }
@@ -161,7 +162,9 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                     Text(
                         text = activeBike!!.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -438,9 +441,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
                 showBaseOdoDialog = false
-                if (activeBikeId == 1L) {
-                    AppPreferences.setBaseOdometerKm(newBaseKm)
-                }
+                AppPreferences.setBaseOdometerKm(newBaseKm)
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
                         bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
@@ -480,19 +481,18 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     if (showAddChargeDialog) {
+        val currentTracking = TrackingRepository.uiState.value
         AddChargeDialog(
             capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
             currentOdometerKm = currentOdoKm,
-            latestLat = trackingState.lastLat,
-            latestLng = trackingState.lastLng,
+            latestLat = currentTracking.lastLat,
+            latestLng = currentTracking.lastLng,
             onDismiss = { showAddChargeDialog = false },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
-                if (activeBikeId == 1L) {
-                    AppPreferences.setLastSocPct(endSoc)
-                }
+                AppPreferences.setLastSocPct(endSoc)
                 AppPreferences.setElectricityTariffIdr(tariff)
                 scope.launch(Dispatchers.IO) {
                     activeBike?.let { bike ->
@@ -522,12 +522,13 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     chargeToEdit?.let { editing ->
+        val currentTracking = TrackingRepository.uiState.value
         AddChargeDialog(
             capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
             currentOdometerKm = editing.odometerKm,
-            latestLat = trackingState.lastLat,
-            latestLng = trackingState.lastLng,
+            latestLat = currentTracking.lastLat,
+            latestLng = currentTracking.lastLng,
             initialLog = editing,
             onDismiss = { chargeToEdit = null },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
@@ -619,6 +620,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         val displayName = DefaultServiceLocalization.localizeName(target.name, settings.language)
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
@@ -648,11 +650,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         val displayName = DefaultServiceLocalization.localizeName(target.itemName, settings.language)
         AlertDialog(
             onDismissRequest = { logToDelete = null },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text(strings.deleteLogTitle) },
-            text = { Text("$displayName (${Formatters.formatDateOnly(target.serviceDateMillis)})") },
+            text = { Text("$displayName (${Formatters.formatDateOnly(target.serviceDateMillis, settings.language)})") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -676,11 +679,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     chargeToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { chargeToDelete = null },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text(strings.deleteChargeTitle) },
-            text = { Text("${target.startSocPct}% -> ${target.endSocPct}% (${Formatters.formatDateOnly(target.chargedAtMillis)})") },
+            text = { Text("${target.startSocPct}% -> ${target.endSocPct}% (${Formatters.formatDateOnly(target.chargedAtMillis, settings.language)})") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -721,7 +725,12 @@ private fun SegmentTabButton(
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         modifier = modifier.height(40.dp)
     ) {
-        Text(text = title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1028,6 +1037,7 @@ fun BaseOdometerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1092,6 +1102,7 @@ private fun ServiceItemEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1173,6 +1184,7 @@ private fun LogServiceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1274,6 +1286,7 @@ private fun AddChargeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,

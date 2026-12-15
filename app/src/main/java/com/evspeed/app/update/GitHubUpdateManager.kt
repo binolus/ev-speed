@@ -1,16 +1,8 @@
 package com.evspeed.app.update
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -185,85 +177,5 @@ object GitHubUpdateManager {
             .substringBefore('#')
             .trim('/')
         return rawTag.takeIf { it.isNotEmpty() }
-    }
-
-    suspend fun downloadApk(
-        context: Context,
-        apkUrl: String,
-        onProgress: (Int) -> Unit
-    ): File {
-        return withContext(Dispatchers.IO) {
-            val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val targetFile = File(updateDir, "evspeed-update.apk")
-            if (targetFile.exists()) targetFile.delete()
-
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    instanceFollowRedirects = true
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    setRequestProperty("User-Agent", "EVSpeed-Android")
-                }
-
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("Gagal mengunduh APK (HTTP $code).")
-                }
-
-                val totalBytes = connection.contentLengthLong
-                var downloaded = 0L
-                val buffer = ByteArray(8192)
-
-                connection.inputStream.use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            if (totalBytes > 0L) {
-                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                onProgress(pct)
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-                onProgress(100)
-                targetFile
-            } finally {
-                connection?.disconnect()
-            }
-        }
-    }
-
-    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(settingsIntent)
-            return false
-        }
-
-        val apkUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(installIntent)
-        return true
     }
 }

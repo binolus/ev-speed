@@ -32,6 +32,10 @@ class SpeedFilter(
     private var lastRecordedLng: Double? = null
     private var lastAcceptedTimeMillis: Long? = null
     private var recordingStartTimeMillis: Long? = null
+    private var consecutiveTeleportRejects: Int = 0
+    private var pendingAnchorLat: Double? = null
+    private var pendingAnchorLng: Double? = null
+    private var pendingAnchorTimeMillis: Long? = null
     private val recordedPoints = ArrayList<RoutePoint>()
 
     fun reset(startTimeMillis: Long? = null) {
@@ -44,6 +48,10 @@ class SpeedFilter(
         lastRecordedLng = null
         lastAcceptedTimeMillis = null
         recordingStartTimeMillis = startTimeMillis
+        consecutiveTeleportRejects = 0
+        pendingAnchorLat = null
+        pendingAnchorLng = null
+        pendingAnchorTimeMillis = null
         recordedPoints.clear()
     }
 
@@ -53,7 +61,8 @@ class SpeedFilter(
         rawSpeedMps: Float?,
         accuracyMeters: Float?,
         timestampMillis: Long,
-        recordRoute: Boolean
+        recordRoute: Boolean,
+        isAutoPaused: Boolean = false
     ): FilteredTelemetry {
         if (accuracyMeters != null && accuracyMeters > maxAccuracyMeters) {
             return FilteredTelemetry(
@@ -88,21 +97,50 @@ class SpeedFilter(
             0f
         }
 
-        // Reject unrealistic GPS teleport spikes when moving from a previous accepted fix
+        // Reject unrealistic GPS teleport spikes when moving from a previous accepted fix.
+        // If 3 consecutive coherent fixes arrive at a new location (e.g., tunnel exit or cold lock jump),
+        // re-anchor instead of permanently locking out GPS updates.
+        var reanchored = false
         if (prevTime != null && deltaSeconds > 0.0 && impliedKmh > maxPlausibleKmh) {
-            return FilteredTelemetry(
-                accepted = false,
-                speedKmh = smoothedSpeedKmh,
-                distanceMeters = totalDistanceMeters,
-                topSpeedKmh = topSpeedKmh,
-                avgSpeedKmh = computeAvgSpeed(timestampMillis),
-                pointAdded = false
-            )
+            val pLat = pendingAnchorLat
+            val pLng = pendingAnchorLng
+            val pTime = pendingAnchorTimeMillis
+            val coherentWithPending = if (pLat != null && pLng != null && pTime != null) {
+                val pSec = ((timestampMillis - pTime) / 1000.0).coerceAtLeast(0.0)
+                val pDist = haversineMeters(pLat, pLng, lat, lng)
+                pSec > 0.0 && ((pDist / pSec) * 3.6) <= maxPlausibleKmh
+            } else {
+                false
+            }
+            if (coherentWithPending) {
+                consecutiveTeleportRejects++
+            } else {
+                consecutiveTeleportRejects = 1
+            }
+            pendingAnchorLat = lat
+            pendingAnchorLng = lng
+            pendingAnchorTimeMillis = timestampMillis
+
+            if (consecutiveTeleportRejects < REANCHOR_CONSECUTIVE_FIXES) {
+                return FilteredTelemetry(
+                    accepted = false,
+                    speedKmh = smoothedSpeedKmh,
+                    distanceMeters = totalDistanceMeters,
+                    topSpeedKmh = topSpeedKmh,
+                    avgSpeedKmh = computeAvgSpeed(timestampMillis),
+                    pointAdded = false
+                )
+            }
+            reanchored = true
         }
+        consecutiveTeleportRejects = 0
+        pendingAnchorLat = null
+        pendingAnchorLng = null
+        pendingAnchorTimeMillis = null
 
         val sensorKmh = when {
             rawSpeedMps != null && rawSpeedMps >= 0f -> rawSpeedMps * 3.6f
-            deltaSeconds > 0.0 -> impliedKmh
+            !reanchored && deltaSeconds > 0.0 -> impliedKmh
             else -> 0f
         }
 
@@ -120,14 +158,14 @@ class SpeedFilter(
         }
 
         var pointAdded = false
-        if (recordRoute) {
+        if (recordRoute && !isAutoPaused) {
             if (recordingStartTimeMillis == null) {
                 recordingStartTimeMillis = timestampMillis
             }
             if (smoothedSpeedKmh > topSpeedKmh) {
                 topSpeedKmh = smoothedSpeedKmh
             }
-            if (lastRecordedLat == null || lastRecordedLng == null) {
+            if (lastRecordedLat == null || lastRecordedLng == null || reanchored) {
                 recordedPoints.add(RoutePoint(lat, lng, smoothedSpeedKmh, timestampMillis))
                 lastRecordedLat = lat
                 lastRecordedLng = lng
@@ -174,6 +212,7 @@ class SpeedFilter(
 
     companion object {
         private const val EARTH_RADIUS_METERS = 6_371_000.0
+        private const val REANCHOR_CONSECUTIVE_FIXES = 3
 
         fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
             val dLat = Math.toRadians(lat2 - lat1)

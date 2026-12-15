@@ -1,5 +1,6 @@
 package com.evspeed.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -94,9 +95,12 @@ private data class NavTab(
 )
 
 class MainActivity : ComponentActivity() {
+
+    private var pendingNavRoute by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppPreferences.init(this)
+        extractNavRoute(intent)?.let { pendingNavRoute = it }
 
         setContent {
             val settings by AppPreferences.settings.collectAsStateWithLifecycle()
@@ -122,10 +126,29 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalAppStrings provides stringsFor(settings.language)) {
                 EvSpeedTheme(darkTheme = settings.isDarkTheme) {
-                    EvSpeedRoot()
+                    EvSpeedRoot(
+                        pendingNavRoute = pendingNavRoute,
+                        onNavRouteConsumed = { pendingNavRoute = null }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNavRoute(intent)?.let { pendingNavRoute = it }
+    }
+
+    private fun extractNavRoute(intent: Intent?): String? {
+        return intent?.getStringExtra(EXTRA_NAV_ROUTE)?.takeIf { it.isNotBlank() }
+    }
+
+    companion object {
+        const val EXTRA_NAV_ROUTE = "com.evspeed.app.extra.NAV_ROUTE"
+        const val ROUTE_SERVICE = Routes.SERVICE
+        const val ROUTE_PROFILE = Routes.PROFILE
     }
 }
 
@@ -140,7 +163,10 @@ private data class PendingTripSync(
 )
 
 @Composable
-private fun EvSpeedRoot() {
+private fun EvSpeedRoot(
+    pendingNavRoute: String?,
+    onNavRouteConsumed: () -> Unit
+) {
     val context = LocalContext.current
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -155,6 +181,18 @@ private fun EvSpeedRoot() {
     val tripDao = remember(db) { db.tripDao() }
     val scope = rememberCoroutineScope()
     var pendingTripSync by remember { mutableStateOf<PendingTripSync?>(null) }
+
+    LaunchedEffect(pendingNavRoute) {
+        val route = pendingNavRoute ?: return@LaunchedEffect
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+        onNavRouteConsumed()
+    }
 
     LaunchedEffect(Unit) {
         TrackingRepository.savedTripEvents.collect { savedTripId ->
@@ -208,8 +246,9 @@ private fun EvSpeedRoot() {
                 }
                 scope.launch(Dispatchers.IO) {
                     tripDao.updateEndSocPct(sync.tripId, newEndSoc)
+                    val freshBike = bikeDao.getBikeByIdOnce(sync.bike.id) ?: sync.bike
                     bikeDao.updateBike(
-                        sync.bike.copy(
+                        freshBike.copy(
                             baseOdometerKm = newBaseOdo,
                             lastSocPct = newEndSoc,
                             avgWhPerKm = updatedWh

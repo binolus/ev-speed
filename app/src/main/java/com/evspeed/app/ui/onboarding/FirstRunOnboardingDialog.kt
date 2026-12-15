@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,7 @@ fun FirstRunOnboardingDialog(
     val bikeDao = remember(db) { db.bikeDao() }
     val initSettings = remember { AppPreferences.settings.value }
 
-    var step by remember { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var activeBike by remember { mutableStateOf<BikeEntity?>(null) }
 
     var riderName by remember { mutableStateOf(initSettings.riderName) }
@@ -324,13 +325,13 @@ fun FirstRunOnboardingDialog(
                             },
                             shape = RoundedCornerShape(4.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (locationGranted) palette.border else palette.accent,
+                                containerColor = if (locationGranted) palette.success else palette.accent,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                if (locationGranted) strings.installedBadge else strings.grantLocationCta
+                                if (locationGranted) strings.grantedBadge else strings.grantLocationCta
                             )
                         }
 

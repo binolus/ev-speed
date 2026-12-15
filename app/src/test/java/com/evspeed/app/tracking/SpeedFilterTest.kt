@@ -119,4 +119,51 @@ class SpeedFilterTest {
         assertEquals(20.0, lastDist, 2.5)
         assertTrue(filter.getRecordedPoints().size >= 5)
     }
+
+    @Test
+    fun `reanchors after 3 consecutive coherent fixes following a teleport jump`() {
+        val filter = SpeedFilter()
+        assertTrue(
+            filter.processSample(-6.9000, 107.6000, 10f, 5f, 1_000L, recordRoute = true).accepted
+        )
+        // Jump 10 km away (teleport spike)
+        assertFalse(
+            filter.processSample(-6.8100, 107.6000, 10f, 5f, 2_000L, recordRoute = true).accepted
+        )
+        // Second coherent fix at new location (~10m north after 1s -> 36 km/h)
+        assertFalse(
+            filter.processSample(-6.8099, 107.6000, 10f, 5f, 3_000L, recordRoute = true).accepted
+        )
+        // Third coherent fix at new location -> re-anchors without adding 10km teleport distance
+        val reanchored = filter.processSample(-6.8098, 107.6000, 10f, 5f, 4_000L, recordRoute = true)
+        assertTrue(reanchored.accepted)
+        assertEquals(0.0, reanchored.distanceMeters, 0.001)
+
+        // Subsequent normal step accumulates normally from the re-anchored point
+        val next = filter.processSample(-6.8097, 107.6000, 10f, 5f, 5_000L, recordRoute = true)
+        assertTrue(next.accepted)
+        assertTrue(next.distanceMeters in 8.0..15.0)
+    }
+
+    @Test
+    fun `does not accumulate route points or distance while auto-paused`() {
+        val filter = SpeedFilter()
+        assertTrue(
+            filter.processSample(-6.9000, 107.6000, 5f, 5f, 1_000L, recordRoute = true, isAutoPaused = false).pointAdded
+        )
+        // Simulate 10m GPS drift while auto-paused at a red light
+        val drifted = filter.processSample(
+            lat = -6.8999,
+            lng = 107.6000,
+            rawSpeedMps = 0.2f,
+            accuracyMeters = 5f,
+            timestampMillis = 5_000L,
+            recordRoute = true,
+            isAutoPaused = true
+        )
+        assertTrue(drifted.accepted)
+        assertFalse(drifted.pointAdded)
+        assertEquals(0.0, drifted.distanceMeters, 0.001)
+        assertEquals(1, filter.getRecordedPoints().size)
+    }
 }

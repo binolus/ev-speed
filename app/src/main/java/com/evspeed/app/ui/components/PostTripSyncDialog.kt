@@ -64,7 +64,7 @@ fun PostTripSyncDialog(
         mutableStateOf(Formatters.formatOdometerKm(currentTotalOdoKm))
     }
     val maxSocFloat = (startSocPct ?: 100).coerceIn(1, 100).toFloat()
-    var endSocFloat by remember(initialEndSocPct) {
+    var endSocFloat by remember(startSocPct, initialEndSocPct) {
         mutableFloatStateOf(initialEndSocPct.coerceIn(0, maxSocFloat.toInt()).toFloat())
     }
     var applyCalibration by remember(defaultAutoCalibrate) {
@@ -85,6 +85,7 @@ fun PostTripSyncDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -143,7 +144,7 @@ fun PostTripSyncDialog(
                             enabled = endSocInt > 0,
                             shape = RoundedCornerShape(4.dp),
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Text("-", color = palette.textPrimary)
                         }
@@ -163,7 +164,7 @@ fun PostTripSyncDialog(
                             enabled = endSocInt < maxSocFloat.toInt(),
                             shape = RoundedCornerShape(4.dp),
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Text("+", color = palette.textPrimary)
                         }

@@ -154,3 +154,39 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 ## v1.3.4 (Completed): AARE / Android Auto Cockpit Polish & Crash Fix
 - **Fix AARE / Android Auto `NavigationTemplate` Crash (`EvSpeedCarCockpitScreen.kt`):** Removed disallowed `setBackgroundColor` on non-primary `ActionStrip` action (`IllegalArgumentException: Background color can only be set for primary actions`), guarded passive GPS start/stop service calls with `runCatching` for Android 12+ background launch safety, and added `EvSpeedCarTemplateTest` to validate `NavigationTemplate` and `PaneTemplate` constraints in JVM unit tests.
 - **AARE Cockpit UX Upgrade (`EvSpeedCarStartSocScreen.kt`, `EvSpeedCarPostTripSyncScreen.kt`, `EvSpeedCarSurfaceRenderer.kt`):** Polished Tesla Landscape Canvas layout (footer telemetry card + top-left bike & REC pill clear of `ActionStrip`), added vector maneuver turn arrows + 2-line word-wrapped & clipped Navigation HUD panel, replaced Day/Night text with Sun/Moon `CarIcon` vector buttons, hid the Start text button once recording begins (leaving only compact Stop & Day/Night icons), added native `EvSpeedCarStartSocScreen` (`-1%`/`+1%` SOC adjustment + live range preview) on Start, and added native `EvSpeedCarPostTripSyncScreen` (ending SOC `-1%`/`+1%` + `Wh/km` baseline calibration preview) automatically on Stop.
+
+---
+
+## v1.4.0 (Completed): Stability, Performance & APK Optimization
+- **GPS & Tracking Reliability (`SpeedFilter.kt`, `LocationTrackingService.kt`, `AutoPauseTracker.kt`, `RideAlertController.kt`):**
+  - Fix GPS teleport lockout trap after tunnel exits/cell jumps by re-anchoring after consecutive consistent fixes.
+  - Gate route/distance accumulation on `!isAutoPaused` so GPS drift at red lights never adds phantom distance.
+  - Expire stale speed in passive mode (Cockpit & AARE) on GPS loss, ref-count passive GPS callers (so backgrounding the phone does not kill AARE GPS), clear stale `lastKnownLat/Lng` on `startRecording()`, guard duplicate Stop taps against aborting in-flight DB saves, reset `isSaving = false` in `finally`, use `SystemClock.elapsedRealtime()` for monotonic deltas/cooldowns, handle `START_NOT_STICKY` / revoked permission safely, and prevent `ToneGenerator` leaks.
+- **Navigation HUD, Widget & Quick Tile Reliability (`GoogleMapsNotificationParser.kt`, `NavigationNotificationListener.kt`, `TripQuickTileService.kt`, `EvSpeedWidgetProvider.kt`, `AndroidManifest.xml`):**
+  - Fix false `ARRIVE` maneuver on `"Arrive at HH:MM"` / `"Tiba pukul HH.MM"`, deduplicate repeated `remainingText` tokens, filter out non-navigation Google Maps ongoing notifications (e.g., offline map downloads), and clear stale HUD on `onListenerDisconnected()`.
+  - Remove `ACTION_TOGGLE_RECORDING` from exported manifest `<intent-filter>` (keep explicit `PendingIntent` delivery), sync `TripQuickTileService` via `TileService.requestListeningState()` + localized labels/subtitle, and avoid optimistic tile/widget state desyncs.
+- **Data Integrity, Backup & Updater Hardening (`BackupManager.kt`, `BackupMerger.kt`, `BackupCodec.kt`, `AppPreferences.kt`, `ServiceReminderNotifier.kt`, `UpdateDownloadManager.kt`, `CsvExporter.kt`, `ReverseGeocoderHelper.kt`):**
+  - Include all 6 Cockpit visibility toggles, `inclinometerZeroDeg`, and `autoUpdateNotifyEnabled` in `.json` backup/restore; fix `RestoreMode.MERGE` `serviceLogCount` & orphaned `serviceItemId` remapping; sync schedulers/widgets after replace; delete orphaned bike avatar JPEGs on delete/restore; validate numeric fields in `BackupCodec` and guard `NaN`/thread-safety in `AppPreferences`.
+  - Evaluate service/document reminders across all bikes with daily throttling, add `UpdateDownloadManager` timeout/`STATUS_PAUSED` handling + null external-dir guard, fix `CsvExporter` `FLAG_ACTIVITY_NEW_TASK` & CSV escaping, and respect app language in `ReverseGeocoderHelper`.
+- **APK Size, Room Performance & Cold Start (`app/build.gradle.kts`, `proguard-rules.pro`, `AppDatabase.kt`, `TripDao.kt`, `EvSpeedApp.kt`):**
+  - Enable R8 minification (`isMinifyEnabled = true`, `isShrinkResources = true`) with proper keep rules for Room/osmdroid/Car App, remove unused dependencies (`lifecycle-viewmodel-compose`, `ui-tooling-preview`), and remove dead code (`GitHubUpdateManager.downloadApk`, `AvatarStorage.savePickedImage`).
+  - Add Room secondary `@Index` on `bikeId` & timestamps across `trips`, `service_items`, `service_logs`, and `charging_logs` (`MIGRATION_5_6`).
+  - Move `cleanupOldApks` & `shared_cards/` pruning off the main thread, cache `LocalAvatarImage` bitmaps with `inSampleSize` + `LruCache`, and throttle/dedup foreground notification updates with cached `PendingIntent`s.
+- **Compose & Map Performance (`TripDetailScreen.kt`, `CockpitScreen.kt`, `ServiceScreen.kt`, `ProfileScreen.kt`, `Formatters.kt`, `Theme.kt`, `ReleaseNotesView.kt`, `ChangelogScreen.kt`):**
+  - Merge consecutive same-color OSMDroid speed segments into contiguous `Polyline`s (50-100x fewer overlays), observe `LocalLifecycleOwner` for `MapView` pause/resume, and downsample `SpeedProfileChartCard` points with reused `Path`/`Stroke`.
+  - Stop full-screen recompositions on 1Hz GPS ticks in `ServiceScreen` and `ProfileScreen`, guard `CockpitScreen` touch-wake `pointerInput` to `isAutoPaused`, cache `DateTimeFormatter`/`NumberFormat`/`Theme`/`ReleaseNotesView` allocations, and load cached changelog off the main thread.
+
+---
+
+## v1.4.1 (Completed): Visual, UX & AARE Polish
+- **Tesla Dual-Mode Visual Consistency (`Theme.kt`, `CockpitScreen.kt`, `HistoryScreen.kt`, `ProfileScreen.kt`, `ServiceScreen.kt`, `SettingsScreen.kt`, `FirstRunOnboardingDialog.kt`, `TripDetailScreen.kt`, `PostTripSyncDialog.kt`):**
+  - Standardize `RoundedCornerShape(4.dp)` across all `AlertDialog`s, `PermissionCard`, and map containers; complete the `EvSpeedTheme` typography scale (`titleSmall`, `labelLarge`, `bodySmall`).
+  - Replace hardcoded static `fillMaxWidth(0.65f)` progress bar in `GoogleMapsHudBlock` with a clean `1.dp` divider, and render `0 km` weeks in `HistoryScreen` weekly chart with a subtle neutral tick instead of a bright accent bar.
+  - Fix misused `installedBadge` labels in `TripDetailScreen` & `FirstRunOnboardingDialog` (use dedicated "Saved"/"Granted" strings and fix light-mode white-on-`#EEEEEE` contrast), fix hardcoded Indonesian strings in EN mode (`"cas"`, `"Deviasi:"`), and pass reactive `settings.language` to `Formatters` callers.
+- **Responsive Layouts, State Preservation & Ergonomics:**
+  - Preserve `isRainLocked`, active tabs (`HistoryScreen`, `ServiceScreen`), and onboarding step/drafts across screen rotation via `rememberSaveable`.
+  - Make portrait `HeroSpeedReadout` responsive with `BoxWithConstraints`, add `ErrorBanner` to Landscape + HUD mode, prevent text/icon overflow in `CockpitHeader`, `ServiceScreen`, `ProfileScreen`, `HistoryScreen`, and `SettingsScreen` (`OptionButton`), and enlarge `-`/`+` 1% SOC stepper buttons to `44.dp` for gloved riding.
+  - Fix hardcoded `bikeId == 1L` preference mirroring across multi-bike screens, add notification deep-linking to target tabs, and improve `TouringCardRenderer` aspect ratio (`cos(midLat)`) + single-point fallback.
+- **AARE / Android Auto Polish (`EvSpeedCarCockpitScreen.kt`, `EvSpeedCarSurfaceRenderer.kt`, `EvSpeedCarStartSocScreen.kt`, `EvSpeedCarPostTripSyncScreen.kt`):**
+  - Eliminate all per-frame `Color.parseColor`, `Typeface.create`, `Paint`, `Path`, `RectF`, and `Regex` allocations in `EvSpeedCarSurfaceRenderer`, pause surface redraws when below `STARTED`, and cache `CarIcon` instances.
+  - Fix `awaitingAareStopSync` stuck flag on zero-fix stop, clip left header (`bikeName`/`REC` pill) to `speedArea`, guard battery bar height on compact `800x480` displays, collapse empty top footer row cleanly, show GPS status & missing-permission `CarToast`, and avoid clobbering stale `BikeEntity` on Post-Trip save.

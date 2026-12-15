@@ -97,13 +97,6 @@ class EvSpeedWidgetProvider : AppWidgetProvider() {
                         context.startActivity(launch)
                     }
                 }
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(context, EvSpeedWidgetProvider::class.java)
-                )
-                if (ids.isNotEmpty()) {
-                    updateWidgets(context, manager, ids)
-                }
             } finally {
                 pendingResult.finish()
             }

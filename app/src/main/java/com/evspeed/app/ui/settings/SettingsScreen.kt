@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -895,6 +896,7 @@ fun SettingsScreen(
             onDismissRequest = {
                 if (!isDownloadingApk) showUpdateDialog = false
             },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
@@ -1035,6 +1037,7 @@ fun SettingsScreen(
         var selectedMode by remember(payload) { mutableStateOf(RestoreMode.MERGE) }
         AlertDialog(
             onDismissRequest = { pendingRestorePayload = null },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
@@ -1045,9 +1048,9 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val summaryLine = if (settings.language == AppLanguage.EN) {
-                        "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis)} contains ${payload.bikes.size.coerceAtLeast(1)} bikes, ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.chargingLogs.size} charges."
+                        "Backup from ${Formatters.formatDateTime(payload.exportedAtMillis, settings.language)} contains ${payload.bikes.size.coerceAtLeast(1)} bikes, ${payload.trips.size} trips, ${payload.serviceItems.size} service items, and ${payload.chargingLogs.size} charges."
                     } else {
-                        "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis)} berisi ${payload.bikes.size.coerceAtLeast(1)} motor, ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.chargingLogs.size} catatan cas."
+                        "Backup dari ${Formatters.formatDateTime(payload.exportedAtMillis, settings.language)} berisi ${payload.bikes.size.coerceAtLeast(1)} motor, ${payload.trips.size} trip, ${payload.serviceItems.size} komponen servis, dan ${payload.chargingLogs.size} catatan cas."
                     }
                     Text(summaryLine, style = MaterialTheme.typography.bodyMedium)
 
@@ -1173,12 +1176,15 @@ private fun OptionButton(
             contentColor = if (selected) palette.onAccent else palette.textPrimary
         ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         modifier = modifier.height(48.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) palette.onAccent else palette.textPrimary
+            color = if (selected) palette.onAccent else palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

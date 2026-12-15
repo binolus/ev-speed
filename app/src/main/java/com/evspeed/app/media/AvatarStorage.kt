@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,6 +78,7 @@ fun AvatarCropDialog(
     var offsetX by remember(bitmap) { mutableFloatStateOf(0f) }
     var offsetY by remember(bitmap) { mutableFloatStateOf(0f) }
     var cropBoxPx by remember { mutableFloatStateOf(0f) }
+    val overlayPath = remember { Path() }
 
     fun clampOffsets(rawX: Float, rawY: Float, currentZoom: Float, boxPx: Float): Pair<Float, Float> {
         if (boxPx <= 0f || bitmap.width <= 0 || bitmap.height <= 0) return 0f to 0f
@@ -151,11 +153,10 @@ fun AvatarCropDialog(
                             )
                         )
 
-                        val overlayPath = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addRect(Rect(0f, 0f, boxW, boxH))
-                            addOval(Rect(0f, 0f, boxW, boxH))
-                        }
+                        overlayPath.reset()
+                        overlayPath.fillType = PathFillType.EvenOdd
+                        overlayPath.addRect(Rect(0f, 0f, boxW, boxH))
+                        overlayPath.addOval(Rect(0f, 0f, boxW, boxH))
                         drawPath(
                             path = overlayPath,
                             color = Color.Black.copy(alpha = 0.62f)
@@ -213,6 +214,8 @@ object AvatarStorage {
 
     private const val AVATAR_DIR = "avatars"
     private const val MAX_DIM_PX = 512
+    private const val DISPLAY_MAX_DIM_PX = 256
+    private val imageCache = LruCache<String, ImageBitmap>(16)
 
     suspend fun loadPreviewBitmap(
         context: Context,
@@ -296,6 +299,7 @@ object AvatarStorage {
         }
 
         if (!previousPath.isNullOrBlank()) {
+            imageCache.remove(previousPath)
             val prevFile = File(previousPath)
             if (prevFile.exists() && prevFile.absolutePath != outFile.absolutePath) {
                 runCatching { prevFile.delete() }
@@ -304,38 +308,37 @@ object AvatarStorage {
         outFile.absolutePath
     }
 
-    suspend fun savePickedImage(
-        context: Context,
-        sourceUri: Uri,
-        prefix: String,
-        previousPath: String?
-    ): String? {
-        return withContext(Dispatchers.IO) {
-            val decoded = decodeSampledBitmap(context, sourceUri, MAX_DIM_PX) ?: return@withContext null
-            val scaled = scaleDownIfNeeded(decoded, MAX_DIM_PX)
-
-            val dir = File(context.filesDir, AVATAR_DIR).apply { mkdirs() }
-            val outFile = File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { stream ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, stream)
-                stream.flush()
-            }
-            if (scaled !== decoded) decoded.recycle()
-            scaled.recycle()
-
-            if (!previousPath.isNullOrBlank() && previousPath != outFile.absolutePath) {
-                runCatching { File(previousPath).delete() }
-            }
-            outFile.absolutePath
-        }
-    }
-
     fun deletePhoto(path: String?) {
         if (path.isNullOrBlank()) return
+        imageCache.remove(path)
         runCatching {
             val file = File(path)
             if (file.exists()) file.delete()
         }
+    }
+
+    fun getCachedAvatar(path: String): ImageBitmap? = imageCache.get(path)
+
+    fun loadAvatarForDisplay(path: String): ImageBitmap? {
+        imageCache.get(path)?.let { return it }
+        val file = File(path)
+        if (!file.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sampleSize = 1
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW > DISPLAY_MAX_DIM_PX || rawH > DISPLAY_MAX_DIM_PX) {
+            val halfW = rawW / 2
+            val halfH = rawH / 2
+            while (halfW / sampleSize >= DISPLAY_MAX_DIM_PX && halfH / sampleSize >= DISPLAY_MAX_DIM_PX) {
+                sampleSize *= 2
+            }
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap() ?: return null
+        imageCache.put(path, decoded)
+        return decoded
     }
 
     private fun decodeSampledBitmap(context: Context, sourceUri: Uri, reqMaxDim: Int): Bitmap? {
@@ -381,15 +384,13 @@ fun LocalAvatarImage(
     modifier: Modifier = Modifier
 ) {
     val palette = EvTheme.colors
-    val bitmapState = produceState<ImageBitmap?>(initialValue = null, key1 = photoPath) {
+    val cached = remember(photoPath) { photoPath?.let { AvatarStorage.getCachedAvatar(it) } }
+    val bitmapState = produceState<ImageBitmap?>(initialValue = cached, key1 = photoPath) {
         value = if (photoPath.isNullOrBlank()) {
             null
         } else {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val file = File(photoPath)
-                    if (file.exists()) BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
-                }.getOrNull()
+            AvatarStorage.getCachedAvatar(photoPath) ?: withContext(Dispatchers.IO) {
+                runCatching { AvatarStorage.loadAvatarForDisplay(photoPath) }.getOrNull()
             }
         }
     }

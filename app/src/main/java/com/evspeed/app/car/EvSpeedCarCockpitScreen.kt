@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -42,8 +43,19 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
 
     private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val lightModeIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_light_mode)).build()
+    }
+    private val darkModeIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_dark_mode)).build()
+    }
+    private val stopIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_stop)).build()
+    }
+
     private var surfaceContainer: SurfaceContainer? = null
     private var visibleArea: Rect = Rect()
+    private var isScreenStarted: Boolean = false
 
     private var latestTracking: TrackingUiState = TrackingRepository.uiState.value
     private var latestHud: NavigationHudState = NavigationHudRepository.state.value
@@ -67,7 +79,11 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
 
         if (hasLocationPermission()) {
             runCatching {
-                LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_START_PASSIVE)
+                LocationTrackingService.sendAction(
+                    context = carContext,
+                    action = LocationTrackingService.ACTION_START_PASSIVE,
+                    caller = LocationTrackingService.CALLER_CAR
+                )
             }
         }
 
@@ -107,15 +123,17 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                                 AppPreferences.setLastSocPct(newEndSoc)
                                 if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
                             }
-                            screenScope.launch(Dispatchers.IO) {
+                            val appCtx = carContext.applicationContext
+                            detachedIoScope.launch {
                                 tripDao.updateEndSocPct(trip.id, newEndSoc)
+                                val freshBike = bikeDao.getBikeByIdOnce(bike.id) ?: bike
                                 bikeDao.updateBike(
-                                    bike.copy(
+                                    freshBike.copy(
                                         lastSocPct = newEndSoc,
                                         avgWhPerKm = updatedWh
                                     )
                                 )
-                                EvSpeedWidgetProvider.requestUpdate(carContext)
+                                EvSpeedWidgetProvider.requestUpdate(appCtx)
                             }
                         }
                     )
@@ -136,7 +154,12 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                 latestTracking = snap.tracking
                 latestHud = snap.hud
                 latestBike = snap.activeBike
-                renderSurface()
+                if (awaitingAareStopSync && !snap.tracking.isRecording && !snap.tracking.isSaving && snap.tracking.errorMessage != null) {
+                    awaitingAareStopSync = false
+                }
+                if (isScreenStarted) {
+                    renderSurface()
+                }
 
                 val templateChanged = snap.tracking.isRecording != lastTemplateRecording ||
                     snap.settings.isDarkTheme != lastTemplateDark ||
@@ -151,16 +174,28 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         }
     }
 
+    override fun onStart(owner: LifecycleOwner) {
+        isScreenStarted = true
+        renderSurface()
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        isScreenStarted = false
+    }
+
     override fun onDestroy(owner: LifecycleOwner) {
+        isScreenStarted = false
         screenScope.cancel()
         runCatching {
             carContext.getCarService(AppManager::class.java).setSurfaceCallback(null)
         }
         surfaceContainer = null
-        if (!TrackingRepository.uiState.value.isRecording) {
-            runCatching {
-                LocationTrackingService.sendAction(carContext, LocationTrackingService.ACTION_STOP_PASSIVE)
-            }
+        runCatching {
+            LocationTrackingService.sendAction(
+                context = carContext,
+                action = LocationTrackingService.ACTION_STOP_PASSIVE,
+                caller = LocationTrackingService.CALLER_CAR
+            )
         }
     }
 
@@ -169,9 +204,7 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         val isEnglish = settings.language == AppLanguage.EN
         val isRecording = TrackingRepository.uiState.value.isRecording
 
-        val themeIconRes = if (settings.isDarkTheme) R.drawable.ic_car_light_mode else R.drawable.ic_car_dark_mode
-        val themeIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, themeIconRes)).build()
-        val stopIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_stop)).build()
+        val themeIcon = if (settings.isDarkTheme) lightModeIcon else darkModeIcon
 
         return buildNavigationTemplate(
             isRecording = isRecording,
@@ -185,7 +218,15 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
     }
 
     private fun openStartSocScreen() {
-        if (!hasLocationPermission()) return
+        if (!hasLocationPermission()) {
+            val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
+            CarToast.makeText(
+                carContext,
+                if (isEnglish) "Grant location permission in EV Speed on your phone" else "Aktifkan izin lokasi di EV Speed pada HP",
+                CarToast.LENGTH_LONG
+            ).show()
+            return
+        }
         val settings = AppPreferences.settings.value
         val bike = latestBike
         val initialSoc = bike?.lastSocPct ?: settings.lastSocPct
@@ -286,6 +327,8 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
     )
 
     companion object {
+        private val detachedIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         internal fun buildNavigationTemplate(
             isRecording: Boolean,
             isEnglish: Boolean,

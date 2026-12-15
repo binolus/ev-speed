@@ -18,7 +18,7 @@ object GoogleMapsNotificationParser {
     )
 
     private val etaPhraseRegex = Regex(
-        pattern = "(?:arrive|tiba|eta)\\s*(\\d{1,2}[:.]\\d{2})",
+        pattern = "(?:arrive|tiba|eta)\\s*(?:at|pukul|jam)?\\s*(\\d{1,2}[:.]\\d{2})",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -99,6 +99,7 @@ object GoogleMapsNotificationParser {
         val remCandidates = remainingRegex.findAll(metadataPool)
             .map { it.groupValues[1].trim() }
             .filter { !it.equals(distanceText, ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
             .toList()
         val remainingText = remCandidates.take(2).joinToString(" | ")
 

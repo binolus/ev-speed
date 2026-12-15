@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,7 +147,7 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     var hasBackgroundLocation by remember { mutableStateOf(hasBackgroundPermission(context)) }
     var showStartSocDialog by remember { mutableStateOf(false) }
     var showQuickBatteryDialog by remember { mutableStateOf(false) }
-    var isRainLocked by remember { mutableStateOf(false) }
+    var isRainLocked by rememberSaveable { mutableStateOf(false) }
     var showBikePicker by remember { mutableStateOf(false) }
     var lastInteractionMillis by remember { mutableLongStateOf(0L) }
     var isTouchWakeActive by remember { mutableStateOf(false) }
@@ -347,16 +348,25 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.any { it.pressed }) {
-                            lastInteractionMillis = System.currentTimeMillis()
+            .then(
+                if (state.isAutoPaused) {
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.pressed }) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastInteractionMillis >= 1000L) {
+                                        lastInteractionMillis = now
+                                    }
+                                }
+                            }
                         }
                     }
+                } else {
+                    Modifier
                 }
-            }
+            )
     ) {
     if (!hasFineLocation) {
         Column(
@@ -402,6 +412,10 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     headerBlock()
+
+                    if (state.errorMessage != null) {
+                        ErrorBanner(message = state.errorMessage.orEmpty())
+                    }
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -579,15 +593,19 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                             .padding(top = 12.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
+                            val hasCalib = effectivePanelEstimate != null && effectiveDeviationPct != null
+                            val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 56f else 32f) * 0.85f)
+                                .coerceIn(72f, 116f)
+                                .sp
                             HeroSpeedReadout(
                                 speedKmh = state.currentSpeedKmh,
-                                fontSize = 116.sp,
+                                fontSize = responsiveSpeedSize,
                                 isOverSpeed = isOverSpeed,
                                 panelEstimateKmh = effectivePanelEstimate,
                                 deviationPct = effectiveDeviationPct
@@ -612,15 +630,19 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
                 }
             } else {
                 // Portrait without GMaps HUD: Speedo dead center, ONLY Trip + Battery + CTA at bottom
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val hasCalib = effectivePanelEstimate != null && effectiveDeviationPct != null
+                    val responsiveSpeedSize = ((maxHeight.value - if (hasCalib) 62f else 36f) * 0.85f)
+                        .coerceIn(84f, 140f)
+                        .sp
                     HeroSpeedReadout(
                         speedKmh = state.currentSpeedKmh,
-                        fontSize = 140.sp,
+                        fontSize = responsiveSpeedSize,
                         isOverSpeed = isOverSpeed,
                         panelEstimateKmh = effectivePanelEstimate,
                         deviationPct = effectiveDeviationPct
@@ -771,7 +793,8 @@ private fun CockpitHeader(
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (canSwitchBike) {
                         Icon(
@@ -933,21 +956,11 @@ private fun GoogleMapsHudBlock(
         }
         if (footerBits.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.85f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.surface)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.65f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(palette.accent)
-                )
-            }
+            HorizontalDivider(
+                color = palette.border,
+                thickness = 1.dp,
+                modifier = Modifier.fillMaxWidth(0.7f)
+            )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = footerBits.joinToString("  ·  "),
@@ -966,11 +979,14 @@ private fun ManeuverArrowCanvas(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    val path = remember { Path() }
+    val head = remember { Path() }
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
-        val path = Path()
+        path.reset()
+        head.reset()
 
         when (direction) {
             ManeuverDirection.RIGHT, ManeuverDirection.SHARP_RIGHT -> {
@@ -978,11 +994,9 @@ private fun ManeuverArrowCanvas(
                 path.lineTo(w * 0.30f, h * 0.36f)
                 path.lineTo(w * 0.78f, h * 0.36f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.60f, h * 0.18f)
-                    lineTo(w * 0.80f, h * 0.36f)
-                    lineTo(w * 0.60f, h * 0.54f)
-                }
+                head.moveTo(w * 0.60f, h * 0.18f)
+                head.lineTo(w * 0.80f, h * 0.36f)
+                head.lineTo(w * 0.60f, h * 0.54f)
                 drawPath(head, tint, style = stroke)
             }
 
@@ -991,11 +1005,9 @@ private fun ManeuverArrowCanvas(
                 path.lineTo(w * 0.70f, h * 0.36f)
                 path.lineTo(w * 0.22f, h * 0.36f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.40f, h * 0.18f)
-                    lineTo(w * 0.20f, h * 0.36f)
-                    lineTo(w * 0.40f, h * 0.54f)
-                }
+                head.moveTo(w * 0.40f, h * 0.18f)
+                head.lineTo(w * 0.20f, h * 0.36f)
+                head.lineTo(w * 0.40f, h * 0.54f)
                 drawPath(head, tint, style = stroke)
             }
 
@@ -1004,11 +1016,9 @@ private fun ManeuverArrowCanvas(
                 path.lineTo(w * 0.32f, h * 0.52f)
                 path.lineTo(w * 0.72f, h * 0.22f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.52f, h * 0.18f)
-                    lineTo(w * 0.74f, h * 0.20f)
-                    lineTo(w * 0.72f, h * 0.42f)
-                }
+                head.moveTo(w * 0.52f, h * 0.18f)
+                head.lineTo(w * 0.74f, h * 0.20f)
+                head.lineTo(w * 0.72f, h * 0.42f)
                 drawPath(head, tint, style = stroke)
             }
 
@@ -1017,11 +1027,9 @@ private fun ManeuverArrowCanvas(
                 path.lineTo(w * 0.68f, h * 0.52f)
                 path.lineTo(w * 0.28f, h * 0.22f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.48f, h * 0.18f)
-                    lineTo(w * 0.26f, h * 0.20f)
-                    lineTo(w * 0.28f, h * 0.42f)
-                }
+                head.moveTo(w * 0.48f, h * 0.18f)
+                head.lineTo(w * 0.26f, h * 0.20f)
+                head.lineTo(w * 0.28f, h * 0.42f)
                 drawPath(head, tint, style = stroke)
             }
 
@@ -1031,11 +1039,9 @@ private fun ManeuverArrowCanvas(
                 path.lineTo(w * 0.32f, h * 0.32f)
                 path.lineTo(w * 0.32f, h * 0.68f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.18f, h * 0.54f)
-                    lineTo(w * 0.32f, h * 0.70f)
-                    lineTo(w * 0.46f, h * 0.54f)
-                }
+                head.moveTo(w * 0.18f, h * 0.54f)
+                head.lineTo(w * 0.32f, h * 0.70f)
+                head.lineTo(w * 0.46f, h * 0.54f)
                 drawPath(head, tint, style = stroke)
             }
 
@@ -1069,11 +1075,9 @@ private fun ManeuverArrowCanvas(
                 path.moveTo(w * 0.50f, h * 0.84f)
                 path.lineTo(w * 0.50f, h * 0.20f)
                 drawPath(path, tint, style = stroke)
-                val head = Path().apply {
-                    moveTo(w * 0.28f, h * 0.40f)
-                    lineTo(w * 0.50f, h * 0.18f)
-                    lineTo(w * 0.72f, h * 0.40f)
-                }
+                head.moveTo(w * 0.28f, h * 0.40f)
+                head.lineTo(w * 0.50f, h * 0.18f)
+                head.lineTo(w * 0.72f, h * 0.40f)
                 drawPath(head, tint, style = stroke)
             }
         }
@@ -1379,6 +1383,7 @@ private fun BatterySocSliderDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1418,7 +1423,7 @@ private fun BatterySocSliderDialog(
                         enabled = socInt > 0,
                         shape = RoundedCornerShape(4.dp),
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Text("-", color = palette.textPrimary)
                     }
@@ -1438,7 +1443,7 @@ private fun BatterySocSliderDialog(
                         enabled = socInt < 100,
                         shape = RoundedCornerShape(4.dp),
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Text("+", color = palette.textPrimary)
                     }
@@ -1592,6 +1597,7 @@ private fun BikePickerDialog(
     val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1724,7 +1730,7 @@ private fun PermissionCard(onGrantClick: () -> Unit) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(4.dp),
         color = palette.surface,
         modifier = Modifier.fillMaxWidth()
     ) {

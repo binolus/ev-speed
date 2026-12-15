@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
@@ -69,6 +70,8 @@ import com.evspeed.app.ui.service.BaseOdometerDialog
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -101,7 +104,9 @@ fun ProfileScreen(
     val activeBikeId = activeBike?.id ?: settings.activeBikeId
     val gpsMetersNullable by tripDao.observeTotalDistanceMetersByBike(activeBikeId)
         .collectAsStateWithLifecycle(initialValue = 0.0)
-    val trackingState by TrackingRepository.uiState.collectAsStateWithLifecycle()
+    val isRecording by remember {
+        TrackingRepository.uiState.map { it.isRecording }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = TrackingRepository.uiState.value.isRecording)
     val scope = rememberCoroutineScope()
 
     var riderNameDraft by remember(settings.riderName) { mutableStateOf(settings.riderName) }
@@ -299,7 +304,7 @@ fun ProfileScreen(
                         border = if (isSelected) BorderStroke(1.dp, palette.accent) else null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !trackingState.isRecording) {
+                            .clickable(enabled = !isRecording) {
                                 AppPreferences.setActiveBikeId(bike.id)
                             }
                     ) {
@@ -318,7 +323,10 @@ fun ProfileScreen(
                                     Text(
                                         text = bike.name,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = palette.textPrimary
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (isSelected) {
                                         Text(
@@ -362,7 +370,7 @@ fun ProfileScreen(
                                 if (bikes.size > 1) {
                                     IconButton(
                                         onClick = { bikeToDelete = bike },
-                                        enabled = !trackingState.isRecording,
+                                        enabled = !isRecording,
                                         modifier = Modifier.size(38.dp)
                                     ) {
                                         Icon(
@@ -502,6 +510,8 @@ fun ProfileScreen(
                         text = "${strings.documentsTitle} (${activeBike.name})",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
@@ -591,7 +601,7 @@ fun ProfileScreen(
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
                 showBaseOdoDialog = false
-                if (activeBikeId == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+                AppPreferences.setBaseOdometerKm(newBaseKm)
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
                         bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
@@ -611,10 +621,8 @@ fun ProfileScreen(
             onDismiss = { showBatteryDialog = false },
             onSave = { v, ah, avgWh, tariff ->
                 showBatteryDialog = false
-                if (activeBikeId == 1L) {
-                    AppPreferences.setBatterySpec(v, ah)
-                    AppPreferences.setAvgWhPerKm(avgWh)
-                }
+                AppPreferences.setBatterySpec(v, ah)
+                AppPreferences.setAvgWhPerKm(avgWh)
                 AppPreferences.setElectricityTariffIdr(tariff)
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
@@ -625,6 +633,7 @@ fun ProfileScreen(
                                 avgWhPerKm = avgWh
                             )
                         )
+                        EvSpeedWidgetProvider.requestUpdate(context)
                     }
                 }
             }
@@ -638,9 +647,7 @@ fun ProfileScreen(
             onDismiss = { showCalibrationDialog = false },
             onSave = { panelKmh, gpsKmh ->
                 showCalibrationDialog = false
-                if (activeBikeId == 1L) {
-                    AppPreferences.setSpeedoCalibration(panelKmh, gpsKmh)
-                }
+                AppPreferences.setSpeedoCalibration(panelKmh, gpsKmh)
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
                         bikeDao.updateBike(
@@ -707,7 +714,7 @@ fun ProfileScreen(
                     recordedGpsKm = editGpsKm
                 )
                 scope.launch(Dispatchers.IO) {
-                    if (editing.id == 1L) AppPreferences.setBaseOdometerKm(storedBaseOdo)
+                    if (editing.id == activeBikeId) AppPreferences.setBaseOdometerKm(storedBaseOdo)
                     bikeDao.updateBike(
                         editing.copy(
                             name = name,
@@ -727,6 +734,7 @@ fun ProfileScreen(
     bikeToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { bikeToDelete = null },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
@@ -744,10 +752,12 @@ fun ProfileScreen(
                                 chargingDao.deleteLogsByBike(target.id)
                                 bikeDao.deleteBikeById(target.id)
                             }
+                            AvatarStorage.deletePhoto(target.photoPath)
                             val remaining = bikeDao.getAllBikesOnce()
                             if (remaining.isNotEmpty() && settings.activeBikeId == target.id) {
                                 AppPreferences.setActiveBikeId(remaining.first().id)
                             }
+                            EvSpeedWidgetProvider.requestUpdate(context)
                         }
                     }
                 ) {
@@ -874,6 +884,7 @@ private fun BatteryConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -966,6 +977,7 @@ private fun BikeEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1069,6 +1081,7 @@ private fun SpeedoCalibrationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
@@ -1100,7 +1113,7 @@ private fun SpeedoCalibrationDialog(
                 if (devPct != null) {
                     val sign = if (devPct >= 0f) "+" else ""
                     Text(
-                        text = "Deviasi: $sign${String.format(Locale.US, "%.1f", devPct)}%",
+                        text = "${strings.deviationPrefix} $sign${String.format(Locale.US, "%.1f", devPct)}%",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.accent
                     )

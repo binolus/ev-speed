@@ -70,6 +70,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppPreferences
@@ -192,7 +195,7 @@ fun TripDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(300.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(palette.surface)
             ) {
                 OsmRouteMap(
@@ -223,7 +226,7 @@ fun TripDetailScreen(
                     ""
                 }
                 Text(
-                    text = "${Formatters.formatDateTime(currentTrip.startedAtMillis)}$socSummary",
+                    text = "${Formatters.formatDateTime(currentTrip.startedAtMillis, settings.language)}$socSummary",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.textSecondary
                 )
@@ -356,7 +359,7 @@ fun TripDetailScreen(
                     onDismiss = { showOdoDialog = false },
                     onSave = { newBaseKm ->
                         showOdoDialog = false
-                        if (currentBike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseKm)
+                        if (currentBike.id == settings.activeBikeId) AppPreferences.setBaseOdometerKm(newBaseKm)
                         scope.launch(Dispatchers.IO) {
                             bikeDao.updateBike(currentBike.copy(baseOdometerKm = newBaseKm))
                             EvSpeedWidgetProvider.requestUpdate(context)
@@ -470,6 +473,7 @@ fun TripDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
+            shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
@@ -581,9 +585,19 @@ private fun OsmRouteMap(
         }
     }
 
-    DisposableEffect(mapView) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         mapView.onResume()
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
             mapView.onDetach()
         }
@@ -609,24 +623,45 @@ private fun OsmRouteMap(
                     view.overlays.add(outline)
 
                     if (points.size >= 2) {
+                        val colorFast = AndroidColor.parseColor("#D93025")
+                        val colorMed = AndroidColor.parseColor("#3E6AE1")
+                        val colorSlow = AndroidColor.parseColor("#2E9E5B")
+
+                        var runColor: Int? = null
+                        val runPoints = ArrayList<GeoPoint>()
+
+                        fun flushRun() {
+                            val color = runColor ?: return
+                            if (runPoints.size >= 2) {
+                                val segment = Polyline().apply {
+                                    setPoints(runPoints.toList())
+                                    outlinePaint.color = color
+                                    outlinePaint.strokeWidth = 8f
+                                    outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
+                                    outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
+                                }
+                                view.overlays.add(segment)
+                            }
+                            runPoints.clear()
+                        }
+
                         for (i in 0 until points.size - 1) {
                             val p1 = points[i]
                             val p2 = points[i + 1]
                             val avgSegSpeed = (p1.speedKmh + p2.speedKmh) / 2f
                             val segColor = when {
-                                avgSegSpeed > 60f -> AndroidColor.parseColor("#D93025")
-                                avgSegSpeed >= 30f -> AndroidColor.parseColor("#3E6AE1")
-                                else -> AndroidColor.parseColor("#2E9E5B")
+                                avgSegSpeed > 60f -> colorFast
+                                avgSegSpeed >= 30f -> colorMed
+                                else -> colorSlow
                             }
-                            val segment = Polyline().apply {
-                                setPoints(listOf(GeoPoint(p1.lat, p1.lng), GeoPoint(p2.lat, p2.lng)))
-                                outlinePaint.color = segColor
-                                outlinePaint.strokeWidth = 8f
-                                outlinePaint.strokeCap = AndroidPaint.Cap.ROUND
-                                outlinePaint.strokeJoin = AndroidPaint.Join.ROUND
+                            if (segColor != runColor) {
+                                flushRun()
+                                runColor = segColor
+                                runPoints.add(GeoPoint(p1.lat, p1.lng))
                             }
-                            view.overlays.add(segment)
+                            runPoints.add(GeoPoint(p2.lat, p2.lng))
                         }
+                        flushRun()
                     } else {
                         val inner = Polyline().apply {
                             setPoints(geoPoints)
@@ -713,9 +748,20 @@ private fun SpeedProfileChartCard(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    val maxPlotSpeed = remember(points, topSpeedKmh) {
-        max(max(points.maxOfOrNull { it.speedKmh } ?: 1f, topSpeedKmh), 10f)
+    val plotPoints = remember(points) {
+        if (points.size <= 200) {
+            points
+        } else {
+            val stride = (points.size - 1).toDouble() / 199.0
+            List(200) { idx ->
+                points[(idx * stride).roundToInt().coerceIn(0, points.lastIndex)]
+            }
+        }
     }
+    val maxPlotSpeed = remember(plotPoints, topSpeedKmh) {
+        max(max(plotPoints.maxOfOrNull { it.speedKmh } ?: 1f, topSpeedKmh), 10f)
+    }
+    val linePath = remember { Path() }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
@@ -748,10 +794,10 @@ private fun SpeedProfileChartCard(
                     .fillMaxWidth()
                     .height(92.dp)
             ) {
-                if (points.size < 2) return@Canvas
-                val stepX = size.width / (points.size - 1).coerceAtLeast(1)
-                val linePath = Path()
-                points.forEachIndexed { idx, p ->
+                if (plotPoints.size < 2) return@Canvas
+                val stepX = size.width / (plotPoints.size - 1).coerceAtLeast(1)
+                linePath.reset()
+                plotPoints.forEachIndexed { idx, p ->
                     val x = idx * stepX
                     val ratio = (p.speedKmh / maxPlotSpeed).coerceIn(0f, 1f)
                     val y = size.height - (ratio * (size.height - 8.dp.toPx())) - 4.dp.toPx()
@@ -837,7 +883,7 @@ private fun WhKmCalibrationCard(
                     enabled = endSocInt > 0,
                     shape = RoundedCornerShape(4.dp),
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Text("-", color = palette.textPrimary)
                 }
@@ -863,7 +909,7 @@ private fun WhKmCalibrationCard(
                     enabled = endSocInt < startSocPct,
                     shape = RoundedCornerShape(4.dp),
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Text("+", color = palette.textPrimary)
                 }
@@ -916,7 +962,7 @@ private fun WhKmCalibrationCard(
                     modifier = Modifier.height(36.dp)
                 ) {
                     Text(
-                        text = if (savedBanner) strings.installedBadge
+                        text = if (savedBanner) strings.savedBadge
                         else if (blendedWhKm != null) strings.calibrateApplyCta
                         else strings.saveAction,
                         style = MaterialTheme.typography.labelMedium

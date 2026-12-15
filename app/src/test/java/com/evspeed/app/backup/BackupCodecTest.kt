@@ -77,4 +77,54 @@ class BackupCodecTest {
     fun `rejects invalid json input`() {
         BackupCodec.decode("{not-valid")
     }
+
+    @Test
+    fun `round trip preserves cockpit display toggles and clamps out-of-range soc`() {
+        val original = BackupPayload(
+            exportedAtMillis = 1_700_000_500_000L,
+            appVersion = "1.4.1",
+            baseOdometerKm = 500.0,
+            isDarkTheme = true,
+            githubRepo = "binolus/ev-speed",
+            inclinometerZeroDeg = 1.5f,
+            autoUpdateNotifyEnabled = false,
+            showPanelSpeedoEstimate = false,
+            showCockpitTrip = false,
+            showCockpitDuration = true,
+            showCockpitBattery = false,
+            showCockpitRange = true,
+            showCockpitAvgEfficiency = false,
+            trips = listOf(
+                TripEntity(
+                    id = 1L,
+                    startedAtMillis = 1000L,
+                    endedAtMillis = 2000L,
+                    distanceMeters = 1000.0,
+                    durationMillis = 1000L,
+                    avgSpeedKmh = 30f,
+                    topSpeedKmh = 40f,
+                    startLat = -6.9,
+                    startLng = 107.6,
+                    endLat = -6.91,
+                    endLng = 107.61,
+                    startAddress = "A",
+                    endAddress = "B",
+                    routeJson = "[]",
+                    startSocPct = 150,
+                    endSocPct = -10
+                )
+            ),
+            serviceItems = emptyList(),
+            serviceLogs = emptyList()
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+        assertEquals(1.5f, decoded.inclinometerZeroDeg, 0.001f)
+        assertFalse(decoded.autoUpdateNotifyEnabled)
+        assertFalse(decoded.showPanelSpeedoEstimate)
+        assertFalse(decoded.showCockpitTrip)
+        assertFalse(decoded.showCockpitBattery)
+        assertFalse(decoded.showCockpitAvgEfficiency)
+        assertEquals(100, decoded.trips[0].startSocPct)
+        assertEquals(0, decoded.trips[0].endSocPct)
+    }
 }

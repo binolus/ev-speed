@@ -7,6 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -91,70 +92,95 @@ fun EvSpeedTheme(
 ) {
     val palette = if (darkTheme) DarkTeslaPalette else LightTeslaPalette
 
-    val colorScheme = if (darkTheme) {
-        darkColorScheme(
-            primary = palette.accent,
-            onPrimary = palette.onAccent,
-            secondary = palette.accent,
-            onSecondary = palette.onAccent,
-            background = palette.background,
-            onBackground = palette.textPrimary,
-            surface = palette.surface,
-            onSurface = palette.textPrimary,
-            surfaceVariant = palette.surface,
-            onSurfaceVariant = palette.textSecondary,
-            outline = palette.border,
-            error = palette.danger,
-            onError = palette.onDanger
-        )
-    } else {
-        lightColorScheme(
-            primary = palette.accent,
-            onPrimary = palette.onAccent,
-            secondary = palette.accent,
-            onSecondary = palette.onAccent,
-            background = palette.background,
-            onBackground = palette.textPrimary,
-            surface = palette.surface,
-            onSurface = palette.textPrimary,
-            surfaceVariant = palette.surface,
-            onSurfaceVariant = palette.textSecondary,
-            outline = palette.border,
-            error = palette.danger,
-            onError = palette.onDanger
-        )
+    val colorScheme = remember(darkTheme) {
+        if (darkTheme) {
+            darkColorScheme(
+                primary = palette.accent,
+                onPrimary = palette.onAccent,
+                secondary = palette.accent,
+                onSecondary = palette.onAccent,
+                background = palette.background,
+                onBackground = palette.textPrimary,
+                surface = palette.surface,
+                onSurface = palette.textPrimary,
+                surfaceVariant = palette.surface,
+                onSurfaceVariant = palette.textSecondary,
+                outline = palette.border,
+                error = palette.danger,
+                onError = palette.onDanger
+            )
+        } else {
+            lightColorScheme(
+                primary = palette.accent,
+                onPrimary = palette.onAccent,
+                secondary = palette.accent,
+                onSecondary = palette.onAccent,
+                background = palette.background,
+                onBackground = palette.textPrimary,
+                surface = palette.surface,
+                onSurface = palette.textPrimary,
+                surfaceVariant = palette.surface,
+                onSurfaceVariant = palette.textSecondary,
+                outline = palette.border,
+                error = palette.danger,
+                onError = palette.onDanger
+            )
+        }
     }
 
-    val typography = Typography(
-        titleLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Medium,
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
-            color = palette.textPrimary
-        ),
-        titleMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Medium,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
-            color = palette.textPrimary
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = palette.textPrimary
-        ),
-        labelMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            color = palette.textSecondary
+    val typography = remember(darkTheme) {
+        Typography(
+            titleLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                color = palette.textPrimary
+            ),
+            titleMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                color = palette.textPrimary
+            ),
+            titleSmall = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = palette.textPrimary
+            ),
+            bodyMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = palette.textPrimary
+            ),
+            bodySmall = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = palette.textSecondary
+            ),
+            labelLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = palette.textPrimary
+            ),
+            labelMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = palette.textSecondary
+            )
         )
-    )
+    }
 
     CompositionLocalProvider(LocalEvPalette provides palette) {
         MaterialTheme(

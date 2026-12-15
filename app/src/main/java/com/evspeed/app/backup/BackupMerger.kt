@@ -116,7 +116,7 @@ object BackupMerger {
         val serviceLogsToInsert = ArrayList<ServiceLogEntity>()
         for (log in incomingServiceLogs) {
             val mappedBikeId = remapBikeId(log.bikeId)
-            val mappedItemId = itemIdMap[log.serviceItemId] ?: log.serviceItemId
+            val mappedItemId = itemIdMap[log.serviceItemId] ?: 0L
             val key = Triple(mappedBikeId, log.serviceDateMillis, log.itemName.trim().lowercase())
             if (existingLogKeys.add(key)) {
                 serviceLogsToInsert.add(

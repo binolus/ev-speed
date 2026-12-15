@@ -2,6 +2,8 @@ package com.evspeed.app.tile
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -10,24 +12,36 @@ import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 import com.evspeed.app.MainActivity
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.tracking.LocationTrackingService
 import com.evspeed.app.tracking.TrackingRepository
+import com.evspeed.app.ui.Formatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class TripQuickTileService : TileService() {
 
+    private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onStartListening() {
         super.onStartListening()
+        AppPreferences.init(applicationContext)
         syncTileState()
+    }
+
+    override fun onDestroy() {
+        tileScope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
-        AppPreferences.init(this)
+        AppPreferences.init(applicationContext)
         val state = TrackingRepository.uiState.value
         val settings = AppPreferences.settings.value
 
@@ -37,7 +51,6 @@ class TripQuickTileService : TileService() {
                 action = LocationTrackingService.ACTION_STOP_RECORDING,
                 foreground = false
             )
-            updateTile(isRecording = false)
             return
         }
 
@@ -51,7 +64,7 @@ class TripQuickTileService : TileService() {
             return
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        tileScope.launch {
             val db = AppDatabase.getInstance(applicationContext)
             val activeBike = db.bikeDao().getBikeByIdOnce(settings.activeBikeId)
                 ?: db.bikeDao().getAllBikesOnce().firstOrNull()
@@ -67,7 +80,6 @@ class TripQuickTileService : TileService() {
                         startSocPct = targetSoc,
                         bikeId = targetBikeId
                     )
-                    updateTile(isRecording = true)
                 }.onFailure {
                     updateTile(isRecording = false)
                     launchMainApp()
@@ -100,8 +112,34 @@ class TripQuickTileService : TileService() {
 
     private fun updateTile(isRecording: Boolean) {
         val tile = qsTile ?: return
+        val settings = AppPreferences.settings.value
+        val isEnglish = settings.language == AppLanguage.EN
+        val state = TrackingRepository.uiState.value
+
         tile.state = if (isRecording) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = if (isRecording) "Recording EV" else "EV Speed"
+        tile.label = if (isRecording) {
+            if (isEnglish) "Recording EV" else "Merekam EV"
+        } else {
+            "EV Speed"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tile.subtitle = if (isRecording) {
+                "${Formatters.formatDistanceKm(state.distanceMeters)} km"
+            } else {
+                "${settings.lastSocPct}%"
+            }
+        }
         tile.updateTile()
+    }
+
+    companion object {
+        fun requestSync(context: Context) {
+            runCatching {
+                requestListeningState(
+                    context.applicationContext,
+                    ComponentName(context.applicationContext, TripQuickTileService::class.java)
+                )
+            }
+        }
     }
 }

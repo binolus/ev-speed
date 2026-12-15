@@ -33,6 +33,14 @@ data class BackupPayload(
     val lowBatteryAlertPct: Int = 20,
     val smartKeepScreenOn: Boolean = true,
     val backupReminderEnabled: Boolean = true,
+    val inclinometerZeroDeg: Float = 0f,
+    val autoUpdateNotifyEnabled: Boolean = true,
+    val showPanelSpeedoEstimate: Boolean = true,
+    val showCockpitTrip: Boolean = true,
+    val showCockpitDuration: Boolean = true,
+    val showCockpitBattery: Boolean = true,
+    val showCockpitRange: Boolean = true,
+    val showCockpitAvgEfficiency: Boolean = true,
     val bikes: List<BikeEntity> = emptyList(),
     val trips: List<TripEntity>,
     val serviceItems: List<ServiceItemEntity>,
@@ -73,6 +81,14 @@ object BackupCodec {
                 put("lowBatteryAlertPct", payload.lowBatteryAlertPct)
                 put("smartKeepScreenOn", payload.smartKeepScreenOn)
                 put("backupReminderEnabled", payload.backupReminderEnabled)
+                put("inclinometerZeroDeg", payload.inclinometerZeroDeg.toDouble())
+                put("autoUpdateNotifyEnabled", payload.autoUpdateNotifyEnabled)
+                put("showPanelSpeedoEstimate", payload.showPanelSpeedoEstimate)
+                put("showCockpitTrip", payload.showCockpitTrip)
+                put("showCockpitDuration", payload.showCockpitDuration)
+                put("showCockpitBattery", payload.showCockpitBattery)
+                put("showCockpitRange", payload.showCockpitRange)
+                put("showCockpitAvgEfficiency", payload.showCockpitAvgEfficiency)
             })
             put("bikes", JSONArray().apply {
                 payload.bikes.forEach { b ->
@@ -218,151 +234,185 @@ object BackupCodec {
         val lowBatteryAlertPct = settingsObj.optInt("lowBatteryAlertPct", 20).coerceIn(0, 50)
         val smartKeepScreenOn = settingsObj.optBoolean("smartKeepScreenOn", true)
         val backupReminderEnabled = settingsObj.optBoolean("backupReminderEnabled", true)
+        val inclinometerZeroDeg = settingsObj.optDouble("inclinometerZeroDeg", 0.0).toFloat()
+            .let { if (it.isFinite()) it else 0f }
+        val autoUpdateNotifyEnabled = settingsObj.optBoolean("autoUpdateNotifyEnabled", true)
+        val showPanelSpeedoEstimate = settingsObj.optBoolean("showPanelSpeedoEstimate", true)
+        val showCockpitTrip = settingsObj.optBoolean("showCockpitTrip", true)
+        val showCockpitDuration = settingsObj.optBoolean("showCockpitDuration", true)
+        val showCockpitBattery = settingsObj.optBoolean("showCockpitBattery", true)
+        val showCockpitRange = settingsObj.optBoolean("showCockpitRange", true)
+        val showCockpitAvgEfficiency = settingsObj.optBoolean("showCockpitAvgEfficiency", true)
 
-        val bikesArr = root.optJSONArray("bikes") ?: JSONArray()
-        val bikes = ArrayList<BikeEntity>(bikesArr.length())
-        for (i in 0 until bikesArr.length()) {
-            val o = bikesArr.getJSONObject(i)
-            bikes.add(
-                BikeEntity(
-                    id = o.optLong("id", 0L),
-                    name = o.optString("name", "Motor EV Utama"),
-                    plateNumber = o.optString("plateNumber", ""),
-                    baseOdometerKm = o.optDouble("baseOdometerKm", 0.0),
-                    batteryVoltage = o.optDouble("batteryVoltage", 72.0),
-                    batteryAh = o.optDouble("batteryAh", 48.0),
-                    avgWhPerKm = o.optDouble("avgWhPerKm", 24.0),
-                    lastSocPct = o.optInt("lastSocPct", 100).coerceIn(0, 100),
-                    speedoRefPanelKmh = o.optDouble("speedoRefPanelKmh", 0.0).toFloat(),
-                    speedoRefGpsKmh = o.optDouble("speedoRefGpsKmh", 0.0).toFloat(),
-                    stnkExpiryMillis = if (o.has("stnkExpiryMillis") && !o.isNull("stnkExpiryMillis")) o.optLong("stnkExpiryMillis") else null,
-                    plateExpiryMillis = if (o.has("plateExpiryMillis") && !o.isNull("plateExpiryMillis")) o.optLong("plateExpiryMillis") else null,
-                    simExpiryMillis = if (o.has("simExpiryMillis") && !o.isNull("simExpiryMillis")) o.optLong("simExpiryMillis") else null
+        try {
+            val bikesArr = root.optJSONArray("bikes") ?: JSONArray()
+            val bikes = ArrayList<BikeEntity>(bikesArr.length())
+            for (i in 0 until bikesArr.length()) {
+                val o = bikesArr.getJSONObject(i)
+                bikes.add(
+                    BikeEntity(
+                        id = o.optLong("id", 0L).coerceAtLeast(0L),
+                        name = o.optString("name", "Motor EV Utama").ifBlank { "Motor EV Utama" },
+                        plateNumber = o.optString("plateNumber", ""),
+                        baseOdometerKm = o.optDouble("baseOdometerKm", 0.0)
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        batteryVoltage = o.optDouble("batteryVoltage", 72.0)
+                            .let { if (it.isFinite() && it > 0.0) it.coerceIn(12.0, 200.0) else 72.0 },
+                        batteryAh = o.optDouble("batteryAh", 48.0)
+                            .let { if (it.isFinite() && it > 0.0) it.coerceIn(1.0, 500.0) else 48.0 },
+                        avgWhPerKm = o.optDouble("avgWhPerKm", 24.0)
+                            .let { if (it.isFinite() && it > 0.0) it.coerceIn(5.0, 120.0) else 24.0 },
+                        lastSocPct = o.optInt("lastSocPct", 100).coerceIn(0, 100),
+                        speedoRefPanelKmh = o.optDouble("speedoRefPanelKmh", 0.0).toFloat()
+                            .let { if (it.isFinite() && it >= 0f) it else 0f },
+                        speedoRefGpsKmh = o.optDouble("speedoRefGpsKmh", 0.0).toFloat()
+                            .let { if (it.isFinite() && it >= 0f) it else 0f },
+                        stnkExpiryMillis = if (o.has("stnkExpiryMillis") && !o.isNull("stnkExpiryMillis")) o.optLong("stnkExpiryMillis") else null,
+                        plateExpiryMillis = if (o.has("plateExpiryMillis") && !o.isNull("plateExpiryMillis")) o.optLong("plateExpiryMillis") else null,
+                        simExpiryMillis = if (o.has("simExpiryMillis") && !o.isNull("simExpiryMillis")) o.optLong("simExpiryMillis") else null
+                    )
                 )
-            )
-        }
+            }
 
-        val tripsArr = root.optJSONArray("trips") ?: JSONArray()
-        val trips = ArrayList<TripEntity>(tripsArr.length())
-        for (i in 0 until tripsArr.length()) {
-            val o = tripsArr.getJSONObject(i)
-            val startSoc = if (o.has("startSocPct") && !o.isNull("startSocPct")) o.optInt("startSocPct") else null
-            val endSoc = if (o.has("endSocPct") && !o.isNull("endSocPct")) o.optInt("endSocPct") else null
-            trips.add(
-                TripEntity(
-                    id = o.optLong("id", 0L),
-                    startedAtMillis = o.getLong("startedAtMillis"),
-                    endedAtMillis = o.getLong("endedAtMillis"),
-                    distanceMeters = o.getDouble("distanceMeters"),
-                    durationMillis = o.getLong("durationMillis"),
-                    avgSpeedKmh = o.optDouble("avgSpeedKmh", 0.0).toFloat(),
-                    topSpeedKmh = o.optDouble("topSpeedKmh", 0.0).toFloat(),
-                    startLat = o.getDouble("startLat"),
-                    startLng = o.getDouble("startLng"),
-                    endLat = o.getDouble("endLat"),
-                    endLng = o.getDouble("endLng"),
-                    startAddress = o.optString("startAddress", ""),
-                    endAddress = o.optString("endAddress", ""),
-                    routeJson = o.optString("routeJson", "[]"),
-                    startSocPct = startSoc,
-                    endSocPct = endSoc,
-                    bikeId = o.optLong("bikeId", 1L)
+            val tripsArr = root.optJSONArray("trips") ?: JSONArray()
+            val trips = ArrayList<TripEntity>(tripsArr.length())
+            for (i in 0 until tripsArr.length()) {
+                val o = tripsArr.getJSONObject(i)
+                val startSoc = if (o.has("startSocPct") && !o.isNull("startSocPct")) o.optInt("startSocPct").coerceIn(0, 100) else null
+                val endSoc = if (o.has("endSocPct") && !o.isNull("endSocPct")) o.optInt("endSocPct").coerceIn(0, 100) else null
+                trips.add(
+                    TripEntity(
+                        id = o.optLong("id", 0L).coerceAtLeast(0L),
+                        startedAtMillis = o.getLong("startedAtMillis"),
+                        endedAtMillis = o.getLong("endedAtMillis"),
+                        distanceMeters = o.getDouble("distanceMeters")
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        durationMillis = o.getLong("durationMillis").coerceAtLeast(0L),
+                        avgSpeedKmh = o.optDouble("avgSpeedKmh", 0.0).toFloat()
+                            .let { if (it.isFinite() && it >= 0f) it else 0f },
+                        topSpeedKmh = o.optDouble("topSpeedKmh", 0.0).toFloat()
+                            .let { if (it.isFinite() && it >= 0f) it else 0f },
+                        startLat = o.getDouble("startLat").let { if (it.isFinite()) it else 0.0 },
+                        startLng = o.getDouble("startLng").let { if (it.isFinite()) it else 0.0 },
+                        endLat = o.getDouble("endLat").let { if (it.isFinite()) it else 0.0 },
+                        endLng = o.getDouble("endLng").let { if (it.isFinite()) it else 0.0 },
+                        startAddress = o.optString("startAddress", ""),
+                        endAddress = o.optString("endAddress", ""),
+                        routeJson = o.optString("routeJson", "[]"),
+                        startSocPct = startSoc,
+                        endSocPct = endSoc,
+                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L)
+                    )
                 )
-            )
-        }
+            }
 
-        val itemsArr = root.optJSONArray("serviceItems") ?: JSONArray()
-        val serviceItems = ArrayList<ServiceItemEntity>(itemsArr.length())
-        for (i in 0 until itemsArr.length()) {
-            val o = itemsArr.getJSONObject(i)
-            val intervalKm = if (o.isNull("intervalKm")) null else o.optInt("intervalKm")
-            val intervalDays = if (o.isNull("intervalDays")) null else o.optInt("intervalDays")
-            serviceItems.add(
-                ServiceItemEntity(
-                    id = o.optLong("id", 0L),
-                    name = o.getString("name"),
-                    intervalKm = intervalKm,
-                    intervalDays = intervalDays,
-                    lastServiceOdometerKm = o.optDouble("lastServiceOdometerKm", 0.0),
-                    lastServiceDateMillis = o.optLong("lastServiceDateMillis", 0L),
-                    notes = o.optString("notes", ""),
-                    bikeId = o.optLong("bikeId", 1L)
+            val itemsArr = root.optJSONArray("serviceItems") ?: JSONArray()
+            val serviceItems = ArrayList<ServiceItemEntity>(itemsArr.length())
+            for (i in 0 until itemsArr.length()) {
+                val o = itemsArr.getJSONObject(i)
+                val intervalKm = if (o.isNull("intervalKm")) null else o.optInt("intervalKm")
+                val intervalDays = if (o.isNull("intervalDays")) null else o.optInt("intervalDays")
+                serviceItems.add(
+                    ServiceItemEntity(
+                        id = o.optLong("id", 0L).coerceAtLeast(0L),
+                        name = o.getString("name"),
+                        intervalKm = intervalKm,
+                        intervalDays = intervalDays,
+                        lastServiceOdometerKm = o.optDouble("lastServiceOdometerKm", 0.0)
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        lastServiceDateMillis = o.optLong("lastServiceDateMillis", 0L).coerceAtLeast(0L),
+                        notes = o.optString("notes", ""),
+                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L)
+                    )
                 )
-            )
-        }
+            }
 
-        val logsArr = root.optJSONArray("serviceLogs") ?: JSONArray()
-        val serviceLogs = ArrayList<ServiceLogEntity>(logsArr.length())
-        for (i in 0 until logsArr.length()) {
-            val o = logsArr.getJSONObject(i)
-            serviceLogs.add(
-                ServiceLogEntity(
-                    id = o.optLong("id", 0L),
-                    serviceItemId = o.optLong("serviceItemId", 0L),
-                    itemName = o.getString("itemName"),
-                    serviceDateMillis = o.optLong("serviceDateMillis", 0L),
-                    odometerKm = o.optDouble("odometerKm", 0.0),
-                    costIdr = o.optLong("costIdr", 0L),
-                    notes = o.optString("notes", ""),
-                    bikeId = o.optLong("bikeId", 1L)
+            val logsArr = root.optJSONArray("serviceLogs") ?: JSONArray()
+            val serviceLogs = ArrayList<ServiceLogEntity>(logsArr.length())
+            for (i in 0 until logsArr.length()) {
+                val o = logsArr.getJSONObject(i)
+                serviceLogs.add(
+                    ServiceLogEntity(
+                        id = o.optLong("id", 0L).coerceAtLeast(0L),
+                        serviceItemId = o.optLong("serviceItemId", 0L).coerceAtLeast(0L),
+                        itemName = o.getString("itemName"),
+                        serviceDateMillis = o.optLong("serviceDateMillis", 0L).coerceAtLeast(0L),
+                        odometerKm = o.optDouble("odometerKm", 0.0)
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        costIdr = o.optLong("costIdr", 0L).coerceAtLeast(0L),
+                        notes = o.optString("notes", ""),
+                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L)
+                    )
                 )
-            )
-        }
+            }
 
-        val chargingArr = root.optJSONArray("chargingLogs") ?: JSONArray()
-        val chargingLogs = ArrayList<ChargingLogEntity>(chargingArr.length())
-        for (i in 0 until chargingArr.length()) {
-            val o = chargingArr.getJSONObject(i)
-            chargingLogs.add(
-                ChargingLogEntity(
-                    id = o.optLong("id", 0L),
-                    chargedAtMillis = o.optLong("chargedAtMillis", 0L),
-                    startSocPct = o.optInt("startSocPct", 0),
-                    endSocPct = o.optInt("endSocPct", 100),
-                    energyKwh = o.optDouble("energyKwh", 0.0),
-                    tariffIdrPerKwh = o.optInt("tariffIdrPerKwh", 1699),
-                    costIdr = o.optLong("costIdr", 0L),
-                    durationMinutes = o.optInt("durationMinutes", 0),
-                    odometerKm = o.optDouble("odometerKm", 0.0),
-                    notes = o.optString("notes", ""),
-                    bikeId = o.optLong("bikeId", 1L),
-                    locationLabel = o.optString("locationLabel", ""),
-                    latitude = if (o.has("latitude") && !o.isNull("latitude")) o.optDouble("latitude") else null,
-                    longitude = if (o.has("longitude") && !o.isNull("longitude")) o.optDouble("longitude") else null
+            val chargingArr = root.optJSONArray("chargingLogs") ?: JSONArray()
+            val chargingLogs = ArrayList<ChargingLogEntity>(chargingArr.length())
+            for (i in 0 until chargingArr.length()) {
+                val o = chargingArr.getJSONObject(i)
+                chargingLogs.add(
+                    ChargingLogEntity(
+                        id = o.optLong("id", 0L).coerceAtLeast(0L),
+                        chargedAtMillis = o.optLong("chargedAtMillis", 0L).coerceAtLeast(0L),
+                        startSocPct = o.optInt("startSocPct", 0).coerceIn(0, 100),
+                        endSocPct = o.optInt("endSocPct", 100).coerceIn(0, 100),
+                        energyKwh = o.optDouble("energyKwh", 0.0)
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        tariffIdrPerKwh = o.optInt("tariffIdrPerKwh", 1699).coerceAtLeast(0),
+                        costIdr = o.optLong("costIdr", 0L).coerceAtLeast(0L),
+                        durationMinutes = o.optInt("durationMinutes", 0).coerceAtLeast(0),
+                        odometerKm = o.optDouble("odometerKm", 0.0)
+                            .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
+                        notes = o.optString("notes", ""),
+                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L),
+                        locationLabel = o.optString("locationLabel", ""),
+                        latitude = if (o.has("latitude") && !o.isNull("latitude")) o.optDouble("latitude").takeIf { it.isFinite() } else null,
+                        longitude = if (o.has("longitude") && !o.isNull("longitude")) o.optDouble("longitude").takeIf { it.isFinite() } else null
+                    )
                 )
-            )
-        }
+            }
 
-        return BackupPayload(
-            schemaVersion = schemaVersion,
-            exportedAtMillis = exportedAtMillis,
-            appVersion = appVersion,
-            baseOdometerKm = baseOdometerKm,
-            isDarkTheme = isDarkTheme,
-            githubRepo = githubRepo,
-            languageCode = languageCode,
-            batteryVoltage = batteryVoltage,
-            batteryAh = batteryAh,
-            avgWhPerKm = avgWhPerKm,
-            lastSocPct = lastSocPct,
-            electricityTariffIdr = electricityTariffIdr,
-            speedoRefPanelKmh = speedoRefPanelKmh,
-            speedoRefGpsKmh = speedoRefGpsKmh,
-            activeBikeId = activeBikeId,
-            autoPauseEnabled = autoPauseEnabled,
-            autoPauseThresholdSec = autoPauseThresholdSec,
-            riderName = riderName,
-            gmapsHudEnabled = gmapsHudEnabled,
-            autoCalibrateWhKm = autoCalibrateWhKm,
-            speedLimitKmh = speedLimitKmh,
-            lowBatteryAlertPct = lowBatteryAlertPct,
-            smartKeepScreenOn = smartKeepScreenOn,
-            backupReminderEnabled = backupReminderEnabled,
-            bikes = bikes,
-            trips = trips,
-            serviceItems = serviceItems,
-            serviceLogs = serviceLogs,
-            chargingLogs = chargingLogs
-        )
+            return BackupPayload(
+                schemaVersion = schemaVersion,
+                exportedAtMillis = exportedAtMillis,
+                appVersion = appVersion,
+                baseOdometerKm = baseOdometerKm,
+                isDarkTheme = isDarkTheme,
+                githubRepo = githubRepo,
+                languageCode = languageCode,
+                batteryVoltage = batteryVoltage,
+                batteryAh = batteryAh,
+                avgWhPerKm = avgWhPerKm,
+                lastSocPct = lastSocPct,
+                electricityTariffIdr = electricityTariffIdr,
+                speedoRefPanelKmh = speedoRefPanelKmh,
+                speedoRefGpsKmh = speedoRefGpsKmh,
+                activeBikeId = activeBikeId,
+                autoPauseEnabled = autoPauseEnabled,
+                autoPauseThresholdSec = autoPauseThresholdSec,
+                riderName = riderName,
+                gmapsHudEnabled = gmapsHudEnabled,
+                autoCalibrateWhKm = autoCalibrateWhKm,
+                speedLimitKmh = speedLimitKmh,
+                lowBatteryAlertPct = lowBatteryAlertPct,
+                smartKeepScreenOn = smartKeepScreenOn,
+                backupReminderEnabled = backupReminderEnabled,
+                inclinometerZeroDeg = inclinometerZeroDeg,
+                autoUpdateNotifyEnabled = autoUpdateNotifyEnabled,
+                showPanelSpeedoEstimate = showPanelSpeedoEstimate,
+                showCockpitTrip = showCockpitTrip,
+                showCockpitDuration = showCockpitDuration,
+                showCockpitBattery = showCockpitBattery,
+                showCockpitRange = showCockpitRange,
+                showCockpitAvgEfficiency = showCockpitAvgEfficiency,
+                bikes = bikes,
+                trips = trips,
+                serviceItems = serviceItems,
+                serviceLogs = serviceLogs,
+                chargingLogs = chargingLogs
+            )
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Corrupted EV Speed backup structure: ${e.message ?: "invalid field"}")
+        }
     }
 }

@@ -222,15 +222,17 @@ object TouringCardRenderer {
             return
         }
 
-        val safeLngSpan = lngSpan.coerceAtLeast(1e-6)
+        val midLatRad = Math.toRadians((minLat + maxLat) / 2.0)
+        val lngCos = kotlin.math.cos(midLatRad).coerceAtLeast(0.1)
+        val scaledLngSpan = (lngSpan * lngCos).coerceAtLeast(1e-6)
         val safeLatSpan = latSpan.coerceAtLeast(1e-6)
-        val scale = minOf(drawWidth / safeLngSpan, drawHeight / safeLatSpan)
-        val contentWidth = safeLngSpan * scale
+        val scale = minOf(drawWidth / scaledLngSpan, drawHeight / safeLatSpan)
+        val contentWidth = scaledLngSpan * scale
         val contentHeight = safeLatSpan * scale
         val offsetX = drawLeft + ((drawWidth - contentWidth) / 2.0).toFloat()
         val offsetY = drawTop + ((drawHeight - contentHeight) / 2.0).toFloat()
 
-        fun mapX(lng: Double): Float = offsetX + ((lng - minLng) * scale).toFloat()
+        fun mapX(lng: Double): Float = offsetX + (((lng - minLng) * lngCos) * scale).toFloat()
         fun mapY(lat: Double): Float = offsetY + ((maxLat - lat) * scale).toFloat()
 
         val path = Path()

@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -24,6 +25,7 @@ class InclinometerTracker(context: Context) : SensorEventListener {
         get() = sensor != null
 
     private var smoothedPitch = 0f
+    private var lastEmittedPitch = 0f
     private var hasSample = false
 
     fun start() {
@@ -33,6 +35,7 @@ class InclinometerTracker(context: Context) : SensorEventListener {
 
     fun stop() {
         sensorManager?.unregisterListener(this)
+        hasSample = false
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -42,14 +45,23 @@ class InclinometerTracker(context: Context) : SensorEventListener {
         val horiz = sqrt((x * x + z * z).toDouble())
         val pitchRad = atan2(y.toDouble(), horiz)
         val pitchDeg = Math.toDegrees(pitchRad).toFloat()
-        smoothedPitch = if (!hasSample) {
+        if (!hasSample) {
             hasSample = true
-            pitchDeg
-        } else {
-            0.2f * pitchDeg + 0.8f * smoothedPitch
+            smoothedPitch = pitchDeg
+            lastEmittedPitch = pitchDeg
+            _rawPitchDeg.value = pitchDeg
+            return
         }
-        _rawPitchDeg.value = smoothedPitch
+        smoothedPitch = 0.2f * pitchDeg + 0.8f * smoothedPitch
+        if (abs(smoothedPitch - lastEmittedPitch) >= EMIT_DEADBAND_DEG) {
+            lastEmittedPitch = smoothedPitch
+            _rawPitchDeg.value = smoothedPitch
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    companion object {
+        private const val EMIT_DEADBAND_DEG = 0.3f
+    }
 }

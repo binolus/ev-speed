@@ -17,7 +17,12 @@ object ReverseGeocoderHelper {
         val fallback = formatFallbackCoords(lat, lng)
         if (!Geocoder.isPresent()) return fallback
 
-        val geocoder = Geocoder(context, Locale("id", "ID"))
+        val locale = if (AppPreferences.settings.value.language == AppLanguage.EN) {
+            Locale.US
+        } else {
+            Locale("id", "ID")
+        }
+        val geocoder = Geocoder(context, locale)
         val address = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             fetchApi33(geocoder, lat, lng)
         } else {

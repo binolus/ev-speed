@@ -1,9 +1,13 @@
 package com.evspeed.app.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "service_items")
+@Entity(
+    tableName = "service_items",
+    indices = [Index(value = ["bikeId"])]
+)
 data class ServiceItemEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
@@ -16,7 +20,10 @@ data class ServiceItemEntity(
     val bikeId: Long = 1L
 )
 
-@Entity(tableName = "service_logs")
+@Entity(
+    tableName = "service_logs",
+    indices = [Index(value = ["bikeId", "serviceDateMillis"])]
+)
 data class ServiceLogEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

@@ -8,6 +8,9 @@ import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.media.AvatarStorage
+import com.evspeed.app.update.UpdateScheduler
+import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,6 +61,14 @@ object BackupManager {
                 lowBatteryAlertPct = settings.lowBatteryAlertPct,
                 smartKeepScreenOn = settings.smartKeepScreenOn,
                 backupReminderEnabled = settings.backupReminderEnabled,
+                inclinometerZeroDeg = settings.inclinometerZeroDeg,
+                autoUpdateNotifyEnabled = settings.autoUpdateNotifyEnabled,
+                showPanelSpeedoEstimate = settings.showPanelSpeedoEstimate,
+                showCockpitTrip = settings.showCockpitTrip,
+                showCockpitDuration = settings.showCockpitDuration,
+                showCockpitBattery = settings.showCockpitBattery,
+                showCockpitRange = settings.showCockpitRange,
+                showCockpitAvgEfficiency = settings.showCockpitAvgEfficiency,
                 bikes = bikes,
                 trips = trips,
                 serviceItems = items,
@@ -129,6 +140,7 @@ object BackupManager {
                 var insertedBikes = 0
                 var insertedTrips = 0
                 var insertedItems = 0
+                var insertedLogs = 0
                 var insertedCharges = 0
                 var skippedCount = 0
 
@@ -154,20 +166,24 @@ object BackupManager {
                     insertedBikes = plan.bikesToInsert.size
                     insertedTrips = plan.tripsToInsert.size
                     insertedItems = plan.serviceItemsToInsert.size
+                    insertedLogs = plan.serviceLogsToInsert.size
                     insertedCharges = plan.chargingLogsToInsert.size
                     skippedCount = plan.skippedDuplicates
                 }
 
+                EvSpeedWidgetProvider.requestUpdate(context)
+
                 return@withContext BackupSummary(
                     tripCount = insertedTrips,
                     serviceItemCount = insertedItems,
-                    serviceLogCount = payload.serviceLogs.size,
+                    serviceLogCount = insertedLogs,
                     chargingLogCount = insertedCharges,
                     bikeCount = insertedBikes,
                     skippedDuplicates = skippedCount
                 )
             }
 
+            val oldBikePhotos = bikeDao.getAllBikesOnce().mapNotNull { it.photoPath }
             db.withTransaction {
                 bikeDao.clearAllBikes()
                 tripDao.clearAllTrips()
@@ -189,6 +205,7 @@ object BackupManager {
                     chargingDao.insertLogs(payload.chargingLogs)
                 }
             }
+            oldBikePhotos.forEach { AvatarStorage.deletePhoto(it) }
 
             val validActiveBikeId = effectiveBikes.firstOrNull { it.id == payload.activeBikeId }?.id
                 ?: effectiveBikes.first().id
@@ -211,9 +228,21 @@ object BackupManager {
             AppPreferences.setLowBatteryAlertPct(payload.lowBatteryAlertPct)
             AppPreferences.setSmartKeepScreenOn(payload.smartKeepScreenOn)
             AppPreferences.setBackupReminderEnabled(payload.backupReminderEnabled)
+            AppPreferences.setInclinometerZeroDeg(payload.inclinometerZeroDeg)
+            AppPreferences.setAutoUpdateNotifyEnabled(payload.autoUpdateNotifyEnabled)
+            AppPreferences.setShowPanelSpeedoEstimate(payload.showPanelSpeedoEstimate)
+            AppPreferences.setShowCockpitTrip(payload.showCockpitTrip)
+            AppPreferences.setShowCockpitDuration(payload.showCockpitDuration)
+            AppPreferences.setShowCockpitBattery(payload.showCockpitBattery)
+            AppPreferences.setShowCockpitRange(payload.showCockpitRange)
+            AppPreferences.setShowCockpitAvgEfficiency(payload.showCockpitAvgEfficiency)
             AppPreferences.setOnboardingCompleted(true)
             AppPreferences.markBikeSettingsMigrated()
             AppPreferences.markEvItemsSeeded()
+
+            BackupReminderScheduler.sync(context, payload.backupReminderEnabled)
+            UpdateScheduler.sync(context, payload.autoUpdateNotifyEnabled)
+            EvSpeedWidgetProvider.requestUpdate(context)
 
             BackupSummary(
                 tripCount = payload.trips.size,

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,6 +47,8 @@ import com.evspeed.app.update.ChangelogBadgeType
 import com.evspeed.app.update.ChangelogEntry
 import com.evspeed.app.update.OnlineChangelogFetcher
 import com.evspeed.app.update.ReleaseChangelog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,14 +58,17 @@ fun ChangelogScreen(onBack: () -> Unit) {
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val fallbackReleases = remember(settings.language) { buildChangelogData(settings.language) }
-    var releases by remember(context, settings.language) {
-        val cached = OnlineChangelogFetcher.loadCached(context)
-        mutableStateOf(if (cached.isNotEmpty()) cached else fallbackReleases)
-    }
+    var releases by remember(fallbackReleases) { mutableStateOf(fallbackReleases) }
     var isRefreshing by remember { mutableStateOf(true) }
 
-    LaunchedEffect(settings.githubRepo) {
+    LaunchedEffect(settings.githubRepo, settings.language) {
         isRefreshing = true
+        val cached = withContext(Dispatchers.IO) {
+            OnlineChangelogFetcher.loadCached(context)
+        }
+        if (cached.isNotEmpty()) {
+            releases = cached
+        }
         val fetched = OnlineChangelogFetcher.fetchAndCache(context, settings.githubRepo)
         if (fetched.isNotEmpty()) {
             releases = fetched
@@ -117,7 +122,7 @@ fun ChangelogScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            items(releases, key = { it.version }) { rel ->
+            itemsIndexed(releases, key = { index, rel -> "${index}_${rel.version}" }) { _, rel ->
                 val isInstalled = rel.version == BuildConfig.VERSION_NAME
                 Surface(
                     shape = RoundedCornerShape(4.dp),

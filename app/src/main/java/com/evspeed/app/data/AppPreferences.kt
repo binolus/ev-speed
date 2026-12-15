@@ -102,12 +102,15 @@ object AppPreferences {
     private const val KEY_SHOW_COCKPIT_BATTERY = "show_cockpit_battery"
     private const val KEY_SHOW_COCKPIT_RANGE = "show_cockpit_range"
     private const val KEY_SHOW_COCKPIT_AVG_EFFICIENCY = "show_cockpit_avg_efficiency"
+    private const val KEY_LAST_SERVICE_NOTIFY_MILLIS = "last_service_notify_millis"
 
+    @Volatile
     private var prefs: SharedPreferences? = null
 
     private val _settings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -122,7 +125,8 @@ object AppPreferences {
         }
         _settings.value = AppSettings(
             isDarkTheme = sp.getBoolean(KEY_DARK_THEME, true),
-            baseOdometerKm = Double.fromBits(sp.getLong(KEY_BASE_ODOMETER, 0.0.toBits())).coerceAtLeast(0.0),
+            baseOdometerKm = Double.fromBits(sp.getLong(KEY_BASE_ODOMETER, 0.0.toBits()))
+                .let { if (it.isFinite() && it >= 0.0) it else 0.0 },
             githubRepo = sp.getString(KEY_GITHUB_REPO, AppSettings.DEFAULT_GITHUB_REPO)
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
@@ -137,9 +141,12 @@ object AppPreferences {
                 .let { if (it.isFinite() && it > 0.0) it else 24.0 },
             lastSocPct = sp.getInt(KEY_LAST_SOC_PCT, 100).coerceIn(0, 100),
             electricityTariffIdr = sp.getInt(KEY_TARIFF_IDR, 1699).coerceAtLeast(0),
-            speedoRefPanelKmh = sp.getFloat(KEY_SPEEDO_PANEL_KMH, 0f).coerceAtLeast(0f),
-            speedoRefGpsKmh = sp.getFloat(KEY_SPEEDO_GPS_KMH, 0f).coerceAtLeast(0f),
-            inclinometerZeroDeg = sp.getFloat(KEY_INCLINOMETER_ZERO, 0f),
+            speedoRefPanelKmh = sp.getFloat(KEY_SPEEDO_PANEL_KMH, 0f)
+                .let { if (it.isFinite() && it >= 0f) it else 0f },
+            speedoRefGpsKmh = sp.getFloat(KEY_SPEEDO_GPS_KMH, 0f)
+                .let { if (it.isFinite() && it >= 0f) it else 0f },
+            inclinometerZeroDeg = sp.getFloat(KEY_INCLINOMETER_ZERO, 0f)
+                .let { if (it.isFinite()) it else 0f },
             autoUpdateNotifyEnabled = sp.getBoolean(KEY_AUTO_UPDATE_NOTIFY, true),
             lastNotifiedVersion = sp.getString(KEY_LAST_NOTIFIED_VERSION, "").orEmpty(),
             activeBikeId = sp.getLong(KEY_ACTIVE_BIKE_ID, 1L).coerceAtLeast(1L),
@@ -175,7 +182,7 @@ object AppPreferences {
     }
 
     fun setBaseOdometerKm(km: Double) {
-        val safe = km.coerceAtLeast(0.0)
+        val safe = if (km.isFinite()) km.coerceAtLeast(0.0) else 0.0
         prefs?.edit()?.putLong(KEY_BASE_ODOMETER, safe.toRawBits())?.apply()
         _settings.update { it.copy(baseOdometerKm = safe) }
     }
@@ -220,8 +227,8 @@ object AppPreferences {
     }
 
     fun setSpeedoCalibration(panelKmh: Float, gpsKmh: Float) {
-        val safePanel = panelKmh.coerceAtLeast(0f)
-        val safeGps = gpsKmh.coerceAtLeast(0f)
+        val safePanel = if (panelKmh.isFinite()) panelKmh.coerceAtLeast(0f) else 0f
+        val safeGps = if (gpsKmh.isFinite()) gpsKmh.coerceAtLeast(0f) else 0f
         prefs?.edit()
             ?.putFloat(KEY_SPEEDO_PANEL_KMH, safePanel)
             ?.putFloat(KEY_SPEEDO_GPS_KMH, safeGps)
@@ -232,8 +239,9 @@ object AppPreferences {
     }
 
     fun setInclinometerZeroDeg(zeroDeg: Float) {
-        prefs?.edit()?.putFloat(KEY_INCLINOMETER_ZERO, zeroDeg)?.apply()
-        _settings.update { it.copy(inclinometerZeroDeg = zeroDeg) }
+        val safe = if (zeroDeg.isFinite()) zeroDeg else 0f
+        prefs?.edit()?.putFloat(KEY_INCLINOMETER_ZERO, safe)?.apply()
+        _settings.update { it.copy(inclinometerZeroDeg = safe) }
     }
 
     fun setAutoUpdateNotifyEnabled(enabled: Boolean) {
@@ -356,6 +364,14 @@ object AppPreferences {
     fun setShowCockpitAvgEfficiency(enabled: Boolean) {
         prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, enabled)?.apply()
         _settings.update { it.copy(showCockpitAvgEfficiency = enabled) }
+    }
+
+    fun getLastServiceNotifyMillis(): Long {
+        return prefs?.getLong(KEY_LAST_SERVICE_NOTIFY_MILLIS, 0L)?.coerceAtLeast(0L) ?: 0L
+    }
+
+    fun setLastServiceNotifyMillis(millis: Long) {
+        prefs?.edit()?.putLong(KEY_LAST_SERVICE_NOTIFY_MILLIS, millis.coerceAtLeast(0L))?.apply()
     }
 
     internal fun normalizeGithubRepo(raw: String): String {

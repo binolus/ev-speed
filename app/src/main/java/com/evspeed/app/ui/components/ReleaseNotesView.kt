@@ -27,12 +27,8 @@ fun ReleaseNotesView(
 ) {
     val palette = EvTheme.colors
     val blocks = remember(markdown) { ReleaseNotesParser.parse(markdown, hideTechnicalSections = true) }
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        blocks.forEach { block ->
+    val renderedBlocks = remember(blocks, palette) {
+        blocks.map { block ->
             val annotated = buildAnnotatedString {
                 ReleaseNotesParser.parseInline(block.text).forEach { seg ->
                     when (seg.type) {
@@ -56,8 +52,16 @@ fun ReleaseNotesView(
                     }
                 }
             }
+            block.type to annotated
+        }
+    }
 
-            when (block.type) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        renderedBlocks.forEach { (blockType, annotated) ->
+            when (blockType) {
                 ReleaseBlockType.HEADING -> {
                     Text(
                         text = annotated,

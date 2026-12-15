@@ -96,4 +96,23 @@ class GoogleMapsNotificationParserTest {
         assertNotNull(withExplicitEta)
         assertEquals("08:30", withExplicitEta!!.etaText)
     }
+
+    @Test
+    fun parse_arriveAtAndTibaPukulEta_doesNotTriggerArriveManeuver() {
+        val en = GoogleMapsNotificationParser.parse(
+            title = "500 m · Continue on Jl. Soekarno Hatta",
+            text = "15 min · 7.4 km · Arrive at 14:30",
+            subText = "15 min · 7.4 km"
+        )!!
+        assertEquals(ManeuverDirection.STRAIGHT, en.direction)
+        assertEquals("14:30", en.etaText)
+        assertEquals("15 min | 7.4 km", en.remainingText)
+
+        val id = GoogleMapsNotificationParser.parse(
+            title = "400 m · Lurus terus",
+            text = "10 mnt · 3.2 km · Tiba pukul 09.15"
+        )!!
+        assertEquals(ManeuverDirection.STRAIGHT, id.direction)
+        assertEquals("09:15", id.etaText)
+    }
 }

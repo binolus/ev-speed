@@ -22,6 +22,7 @@ object ServiceReminderNotifier {
     private const val CHANNEL_ID = "ev_speed_service_reminders"
     private const val SERVICE_NOTIFICATION_ID = 202
     private const val DOCUMENT_NOTIFICATION_ID = 203
+    private const val NOTIFY_COOLDOWN_MS = 24L * 60L * 60L * 1000L
 
     suspend fun checkAndNotify(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -34,77 +35,110 @@ object ServiceReminderNotifier {
         }
 
         AppPreferences.init(context)
+        val now = System.currentTimeMillis()
+        if (now - AppPreferences.getLastServiceNotifyMillis() < NOTIFY_COOLDOWN_MS) {
+            return
+        }
+
         val settings = AppPreferences.settings.value
         val language = settings.language
         val isEnglish = language == AppLanguage.EN
-        val activeBikeId = settings.activeBikeId
 
         val db = AppDatabase.getInstance(context)
-        val activeBike = db.bikeDao().getBikeByIdOnce(activeBikeId)
-        val items = db.serviceDao().getItemsByBikeOnce(activeBikeId)
-        val now = System.currentTimeMillis()
+        val bikes = db.bikeDao().getAllBikesOnce()
+        if (bikes.isEmpty()) return
 
-        if (items.isNotEmpty()) {
-            val gpsMeters = db.tripDao().getTotalDistanceMetersByBikeOnce(activeBikeId) ?: 0.0
-            val baseKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
-            val currentOdoKm = baseKm + (gpsMeters / 1000.0)
+        var notifiedAny = false
+        val allDueItems = mutableListOf<Pair<String, ServiceStatus>>()
+        var firstDueDoc: Triple<String, String, DocUrgency>? = null
+        var firstDueDocDays = 0L
 
-            val dueItems = items.map { it to ServiceStatusCalculator.evaluate(it, currentOdoKm, now) }
-                .filter { (_, status) -> status.urgency != ServiceUrgency.OK }
-
-            if (dueItems.isNotEmpty()) {
-                ensureChannel(context, language)
-                val overdueCount = dueItems.count { it.second.urgency == ServiceUrgency.OVERDUE }
-                val firstName = DefaultServiceLocalization.localizeName(dueItems.first().first.name, language)
-                val title = if (overdueCount > 0) {
-                    if (isEnglish) "$overdueCount EV components overdue for service"
-                    else "$overdueCount komponen EV lewat jadwal servis"
-                } else {
-                    if (isEnglish) "${dueItems.size} EV components due soon"
-                    else "${dueItems.size} komponen EV mendekati jadwal servis"
+        for (bike in bikes) {
+            val items = db.serviceDao().getItemsByBikeOnce(bike.id)
+            if (items.isNotEmpty()) {
+                val gpsMeters = db.tripDao().getTotalDistanceMetersByBikeOnce(bike.id) ?: 0.0
+                val currentOdoKm = bike.baseOdometerKm + (gpsMeters / 1000.0)
+                items.forEach { item ->
+                    val status = ServiceStatusCalculator.evaluate(item, currentOdoKm, now)
+                    if (status.urgency != ServiceUrgency.OK) {
+                        val localized = DefaultServiceLocalization.localizeName(item.name, language)
+                        val label = if (bikes.size > 1) "$localized (${bike.name})" else localized
+                        allDueItems.add(label to status)
+                    }
                 }
-                val body = if (dueItems.size == 1) {
-                    if (isEnglish) "Check $firstName in the EV Speed Service tab."
-                    else "Periksa $firstName di tab Servis EV Speed."
-                } else {
-                    if (isEnglish) "$firstName and ${dueItems.size - 1} other items need attention."
-                    else "$firstName dan ${dueItems.size - 1} komponen lainnya perlu dicek."
+            }
+
+            if (firstDueDoc == null) {
+                val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(bike, now)
+                    .filter { it.urgency != DocUrgency.OK }
+                val doc = dueDocs.firstOrNull()
+                if (doc != null) {
+                    val docName = when (doc.type) {
+                        DocumentType.STNK_ANNUAL -> if (isEnglish) "Annual STNK Tax" else "Pajak STNK"
+                        DocumentType.PLATE_5YEAR -> if (isEnglish) "5-Year Plate" else "Plat 5 Tahunan"
+                        DocumentType.SIM_LICENSE -> if (isEnglish) "Driver's License (SIM)" else "SIM"
+                    }
+                    firstDueDoc = Triple(docName, bike.name, doc.urgency)
+                    firstDueDocDays = doc.remainingDays
                 }
-                postNotification(context, SERVICE_NOTIFICATION_ID, title, body)
             }
         }
 
-        if (activeBike != null) {
-            val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(activeBike, now)
-                .filter { it.urgency != DocUrgency.OK }
-            if (dueDocs.isNotEmpty()) {
-                ensureChannel(context, language)
-                val firstDoc = dueDocs.first()
-                val docName = when (firstDoc.type) {
-                    DocumentType.STNK_ANNUAL -> if (isEnglish) "Annual STNK Tax" else "Pajak STNK"
-                    DocumentType.PLATE_5YEAR -> if (isEnglish) "5-Year Plate" else "Plat 5 Tahunan"
-                    DocumentType.SIM_LICENSE -> if (isEnglish) "Driver's License (SIM)" else "SIM"
-                }
-                val title = if (firstDoc.urgency == DocUrgency.EXPIRED) {
-                    if (isEnglish) "$docName expired (${activeBike.name})"
-                    else "$docName melewati jatuh tempo (${activeBike.name})"
-                } else {
-                    if (isEnglish) "$docName due in ${firstDoc.remainingDays} days"
-                    else "$docName jatuh tempo ${firstDoc.remainingDays} hari lagi"
-                }
-                val body = if (isEnglish) {
-                    "Open Settings -> Documents & Tax to review."
-                } else {
-                    "Buka menu Atur -> Dokumen & Pajak untuk cek detail."
-                }
-                postNotification(context, DOCUMENT_NOTIFICATION_ID, title, body)
+        if (allDueItems.isNotEmpty()) {
+            ensureChannel(context, language)
+            val overdueCount = allDueItems.count { it.second.urgency == ServiceUrgency.OVERDUE }
+            val firstName = allDueItems.first().first
+            val title = if (overdueCount > 0) {
+                if (isEnglish) "$overdueCount EV components overdue for service"
+                else "$overdueCount komponen EV lewat jadwal servis"
+            } else {
+                if (isEnglish) "${allDueItems.size} EV components due soon"
+                else "${allDueItems.size} komponen EV mendekati jadwal servis"
             }
+            val body = if (allDueItems.size == 1) {
+                if (isEnglish) "Check $firstName in the EV Speed Service tab."
+                else "Periksa $firstName di tab Servis EV Speed."
+            } else {
+                if (isEnglish) "$firstName and ${allDueItems.size - 1} other items need attention."
+                else "$firstName dan ${allDueItems.size - 1} komponen lainnya perlu dicek."
+            }
+            postNotification(context, SERVICE_NOTIFICATION_ID, title, body, MainActivity.ROUTE_SERVICE)
+            notifiedAny = true
+        }
+
+        firstDueDoc?.let { (docName, bikeName, urgency) ->
+            ensureChannel(context, language)
+            val title = if (urgency == DocUrgency.EXPIRED) {
+                if (isEnglish) "$docName expired ($bikeName)"
+                else "$docName melewati jatuh tempo ($bikeName)"
+            } else {
+                if (isEnglish) "$docName due in $firstDueDocDays days ($bikeName)"
+                else "$docName jatuh tempo $firstDueDocDays hari lagi ($bikeName)"
+            }
+            val body = if (isEnglish) {
+                "Open Profile -> Documents & Tax to review."
+            } else {
+                "Buka menu Profil -> Dokumen & Pajak untuk cek detail."
+            }
+            postNotification(context, DOCUMENT_NOTIFICATION_ID, title, body, MainActivity.ROUTE_PROFILE)
+            notifiedAny = true
+        }
+
+        if (notifiedAny) {
+            AppPreferences.setLastServiceNotifyMillis(now)
         }
     }
 
-    private fun postNotification(context: Context, id: Int, title: String, body: String) {
+    private fun postNotification(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+        targetRoute: String
+    ) {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_NAV_ROUTE, targetRoute)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

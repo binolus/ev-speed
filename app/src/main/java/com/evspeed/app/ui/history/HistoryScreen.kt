@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +91,7 @@ fun HistoryScreen(
     val trips by dao.observeTripsByBike(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
     val chargingLogs by chargingDao.observeLogsByBike(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
 
-    var selectedSubTab by remember { mutableIntStateOf(0) } // 0 = list, 1 = analytics
+    var selectedSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = list, 1 = analytics
 
     val totalDistanceMeters = remember(trips) { trips.sumOf { it.distanceMeters } }
     val dateGroups = remember(trips, settings.language) {
@@ -236,7 +237,7 @@ fun HistoryScreen(
                                         TripRowItem(
                                             trip = trip,
                                             tripNumber = group.trips.size - index,
-                                            isEnglish = settings.language == AppLanguage.EN,
+                                            language = settings.language,
                                             onClick = { onOpenTrip(trip.id) }
                                         )
                                         if (index < group.trips.lastIndex) {
@@ -326,7 +327,7 @@ private fun AnalyticsSection(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val zone = remember { ZoneId.systemDefault() }
-    val nowZdt = remember { ZonedDateTime.now(zone) }
+    val nowZdt = remember(trips.size) { ZonedDateTime.now(zone) }
     val monthStartMillis = remember(nowZdt) {
         nowZdt.withDayOfMonth(1).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     }
@@ -447,7 +448,7 @@ private fun AnalyticsSection(
                 ) {
                     Text(strings.weeklyChartTitle, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                     Text(
-                        text = "${monthCharges.size}x cas · Rp ${idrFmt.format(monthChargeCostIdr)}",
+                        text = "${monthCharges.size}x ${strings.chargesShortUnit} · Rp ${idrFmt.format(monthChargeCostIdr)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
@@ -462,15 +463,25 @@ private fun AnalyticsSection(
                     val slotW = size.width / 4f
                     val barW = slotW * 0.44f
                     weeklyKm.forEachIndexed { idx, km ->
-                        val ratio = (km / maxWeekKm).toFloat().coerceIn(0.06f, 1f)
-                        val barH = size.height * ratio
                         val left = idx * slotW + (slotW - barW) / 2f
-                        drawRoundRect(
-                            color = palette.accent,
-                            topLeft = Offset(left, size.height - barH),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                        )
+                        if (km <= 0.0) {
+                            val tickH = 2.dp.toPx()
+                            drawRoundRect(
+                                color = palette.border,
+                                topLeft = Offset(left, size.height - tickH),
+                                size = Size(barW, tickH),
+                                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                            )
+                        } else {
+                            val ratio = (km / maxWeekKm).toFloat().coerceIn(0.06f, 1f)
+                            val barH = size.height * ratio
+                            drawRoundRect(
+                                color = palette.accent,
+                                topLeft = Offset(left, size.height - barH),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            )
+                        }
                     }
                     drawLine(
                         color = palette.border,
@@ -514,18 +525,23 @@ private fun DateGroupHeader(group: TripDateGroup) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = group.headerLabel,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.textPrimary
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         Text(
             text = "${group.trips.size} ${strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = palette.textSecondary
+            color = palette.textSecondary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -535,12 +551,12 @@ private fun DateGroupHeader(group: TripDateGroup) {
 private fun TripRowItem(
     trip: TripEntity,
     tripNumber: Int,
-    isEnglish: Boolean,
+    language: AppLanguage,
     onClick: () -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    val destPrefix = if (isEnglish) "To" else "Ke"
+    val destPrefix = if (language == AppLanguage.EN) "To" else "Ke"
     val destLabel = compactDestinationLabel(trip.endAddress)
 
     Column(
@@ -571,7 +587,7 @@ private fun TripRowItem(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "· ${Formatters.formatTimeOnly(trip.startedAtMillis)}",
+                        text = "· ${Formatters.formatTimeOnly(trip.startedAtMillis, language)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )

@@ -3,11 +3,22 @@ package com.evspeed.app.ui
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object Formatters {
+
+    private val localeId = Locale("id", "ID")
+    private val dateTimeId = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", localeId)
+    private val dateTimeEn = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.US)
+    private val dateOnlyId = DateTimeFormatter.ofPattern("dd MMM yyyy", localeId)
+    private val dateOnlyEn = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
+    private val timeOnlyFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val rupiahNumberFormat = ThreadLocal.withInitial {
+        NumberFormat.getNumberInstance(localeId)
+    }
 
     fun formatSpeedInt(speedKmh: Float): String {
         val safe = if (speedKmh.isFinite() && speedKmh >= 0f) speedKmh else 0f
@@ -41,39 +52,37 @@ object Formatters {
         }
     }
 
-    private fun localeFor(language: AppLanguage): Locale {
-        return when (language) {
-            AppLanguage.EN -> Locale.US
-            AppLanguage.ID -> Locale("id", "ID")
-        }
-    }
-
     fun formatDateTime(
         timestampMillis: Long,
         language: AppLanguage = AppPreferences.settings.value.language
     ): String {
-        val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", localeFor(language))
-        return formatter.format(Date(timestampMillis))
+        val fmt = if (language == AppLanguage.EN) dateTimeEn else dateTimeId
+        return Instant.ofEpochMilli(timestampMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(fmt)
     }
 
     fun formatDateOnly(
         timestampMillis: Long,
         language: AppLanguage = AppPreferences.settings.value.language
     ): String {
-        val formatter = SimpleDateFormat("dd MMM yyyy", localeFor(language))
-        return formatter.format(Date(timestampMillis))
+        val fmt = if (language == AppLanguage.EN) dateOnlyEn else dateOnlyId
+        return Instant.ofEpochMilli(timestampMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(fmt)
     }
 
     fun formatTimeOnly(
         timestampMillis: Long,
         language: AppLanguage = AppPreferences.settings.value.language
     ): String {
-        val formatter = SimpleDateFormat("HH:mm", localeFor(language))
-        return formatter.format(Date(timestampMillis))
+        return Instant.ofEpochMilli(timestampMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(timeOnlyFmt)
     }
 
     fun formatRupiah(amount: Long): String {
-        val nf = NumberFormat.getNumberInstance(Locale("id", "ID"))
+        val nf = rupiahNumberFormat.get() ?: NumberFormat.getNumberInstance(localeId)
         return "Rp ${nf.format(amount.coerceAtLeast(0L))}"
     }
 }

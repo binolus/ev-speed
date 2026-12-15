@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,7 @@ object UpdateDownloadManager {
         val relativePath = "$UPDATES_SUBDIR/$fileName"
 
         val baseDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IllegalStateException("External downloads storage unavailable")
         val targetDir = File(baseDownloads, UPDATES_SUBDIR).apply { mkdirs() }
         val targetFile = File(targetDir, fileName)
         if (targetFile.exists()) targetFile.delete()
@@ -63,7 +65,14 @@ object UpdateDownloadManager {
             ?: return@withContext DownloadOutcome.Failed("DownloadManager unavailable")
 
         val query = DownloadManager.Query().setFilterById(downloadId)
+        val startedElapsed = SystemClock.elapsedRealtime()
+        var pausedSinceElapsed: Long? = null
         while (true) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (nowElapsed - startedElapsed >= DOWNLOAD_TIMEOUT_MS) {
+                runCatching { dm.remove(downloadId) }
+                return@withContext DownloadOutcome.Failed("Download timed out")
+            }
             val cursor = dm.query(query)
                 ?: return@withContext DownloadOutcome.Failed("DownloadManager query failed")
             cursor.use {
@@ -98,10 +107,20 @@ object UpdateDownloadManager {
                         onProgress(100)
                         return@withContext DownloadOutcome.Ready(actualFile)
                     }
+                    DownloadManager.STATUS_PAUSED -> {
+                        val pausedStart = pausedSinceElapsed ?: nowElapsed.also { t -> pausedSinceElapsed = t }
+                        if (nowElapsed - pausedStart >= PAUSED_TIMEOUT_MS) {
+                            runCatching { dm.remove(downloadId) }
+                            return@withContext DownloadOutcome.Failed("Download paused too long (check connection)")
+                        }
+                    }
                     DownloadManager.STATUS_FAILED -> {
                         val reasonIdx = it.getColumnIndex(DownloadManager.COLUMN_REASON)
                         val reason = if (reasonIdx >= 0) it.getInt(reasonIdx) else -1
                         return@withContext DownloadOutcome.Failed("Download failed (code $reason)")
+                    }
+                    else -> {
+                        pausedSinceElapsed = null
                     }
                 }
             }
@@ -147,12 +166,18 @@ object UpdateDownloadManager {
                     file.delete()
                 }
             }
-            val extUpdates = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), UPDATES_SUBDIR)
-            extUpdates.listFiles()?.forEach { file ->
-                if (file.name.endsWith(".apk", ignoreCase = true)) {
-                    file.delete()
+            val extBase = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            if (extBase != null) {
+                val extUpdates = File(extBase, UPDATES_SUBDIR)
+                extUpdates.listFiles()?.forEach { file ->
+                    if (file.name.endsWith(".apk", ignoreCase = true)) {
+                        file.delete()
+                    }
                 }
             }
         }
     }
+
+    private const val DOWNLOAD_TIMEOUT_MS = 5L * 60L * 1000L
+    private const val PAUSED_TIMEOUT_MS = 45_000L
 }

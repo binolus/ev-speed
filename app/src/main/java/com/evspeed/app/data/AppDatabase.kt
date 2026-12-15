@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChargingLogEntity::class,
         BikeEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -128,6 +128,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_trips_bikeId_startedAtMillis` ON `trips` (`bikeId`, `startedAtMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_service_items_bikeId` ON `service_items` (`bikeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_service_logs_bikeId_serviceDateMillis` ON `service_logs` (`bikeId`, `serviceDateMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_charging_logs_bikeId_chargedAtMillis` ON `charging_logs` (`bikeId`, `chargedAtMillis`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -135,7 +144,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ev_speed.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

@@ -79,15 +79,23 @@ object CsvExporter {
             putExtra(Intent.EXTRA_SUBJECT, fileName)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, chooserTitle))
+        val chooser = Intent.createChooser(intent, chooserTitle).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
     }
 
     private fun csvCell(raw: String): String {
-        val clean = raw.replace("\r\n", " ").replace('\n', ' ')
-        return if (clean.contains(',') || clean.contains('"')) {
-            "\"${clean.replace("\"", "\"\"")}\""
+        val clean = raw.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ')
+        val guarded = if (clean.isNotEmpty() && clean[0] in charArrayOf('=', '+', '-', '@', '\t')) {
+            "'$clean"
         } else {
             clean
+        }
+        return if (guarded.contains(',') || guarded.contains('"')) {
+            "\"${guarded.replace("\"", "\"\"")}\""
+        } else {
+            guarded
         }
     }
 }

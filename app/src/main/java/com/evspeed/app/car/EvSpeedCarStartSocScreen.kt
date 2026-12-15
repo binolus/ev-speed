@@ -29,11 +29,15 @@ class EvSpeedCarStartSocScreen(
 ) : Screen(carContext) {
 
     private var socPct: Int = initialSocPct.coerceIn(0, 100)
+    private val minusIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus)).build()
+    }
+    private val plusIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus)).build()
+    }
 
     override fun onGetTemplate(): Template {
         val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
-        val minusIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus)).build()
-        val plusIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus)).build()
         return buildStartSocTemplate(
             socPct = socPct,
             avgWhPerKm = avgWhPerKm,

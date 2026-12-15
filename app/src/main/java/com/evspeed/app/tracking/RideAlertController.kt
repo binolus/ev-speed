@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -21,7 +22,7 @@ class RideAlertController(context: Context) {
         speedLimitKmh: Int,
         estimatedSocPct: Int?,
         lowBatteryAlertPct: Int,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = SystemClock.elapsedRealtime()
     ) {
         if (isRecording && !wasRecording) {
             lowBatteryAlertedThisTrip = false
@@ -54,10 +55,15 @@ class RideAlertController(context: Context) {
             val toneType = if (isLowBattery) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP
             val durationMs = if (isLowBattery) 240 else 140
             val toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60)
-            toneGen.startTone(toneType, durationMs)
-            android.os.Handler(appContext.mainLooper).postDelayed({
+            try {
+                toneGen.startTone(toneType, durationMs)
+                android.os.Handler(appContext.mainLooper).postDelayed({
+                    runCatching { toneGen.release() }
+                }, (durationMs + 100).toLong())
+            } catch (e: Throwable) {
                 runCatching { toneGen.release() }
-            }, (durationMs + 100).toLong())
+                throw e
+            }
         }
 
         runCatching {

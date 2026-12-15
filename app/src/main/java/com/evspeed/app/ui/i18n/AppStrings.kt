@@ -273,6 +273,10 @@ interface AppStrings {
     val restoreReplaceHint: String
     val githubRepoLinkLabel: String
     val websiteLinkLabel: String
+    val savedBadge: String
+    val grantedBadge: String
+    val deviationPrefix: String
+    val chargesShortUnit: String
 }
 
 object IndonesianStrings : AppStrings {
@@ -538,6 +542,10 @@ object IndonesianStrings : AppStrings {
     override val restoreReplaceHint = "Seluruh data motor, trip, servis, dan pengaturan saat ini akan dihapus dan diganti isi backup."
     override val githubRepoLinkLabel = "Repositori GitHub"
     override val websiteLinkLabel = "Website"
+    override val savedBadge = "Tersimpan"
+    override val grantedBadge = "Aktif"
+    override val deviationPrefix = "Deviasi:"
+    override val chargesShortUnit = "cas"
 }
 
 object EnglishStrings : AppStrings {
@@ -803,6 +811,10 @@ object EnglishStrings : AppStrings {
     override val restoreReplaceHint = "All current bikes, trips, service logs, and settings will be wiped and replaced with the backup."
     override val githubRepoLinkLabel = "GitHub Repository"
     override val websiteLinkLabel = "Website"
+    override val savedBadge = "Saved"
+    override val grantedBadge = "Granted"
+    override val deviationPrefix = "Deviation:"
+    override val chargesShortUnit = "charges"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings {

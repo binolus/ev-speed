@@ -20,11 +20,12 @@ class EvSpeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppPreferences.init(this)
-        UpdateDownloadManager.cleanupOldApks(this)
         UpdateScheduler.sync(this, AppPreferences.settings.value.autoUpdateNotifyEnabled)
         BackupReminderScheduler.sync(this, AppPreferences.settings.value.backupReminderEnabled)
         appScope.launch {
             BikeBootstrap.ensureDefaultBikeSynced(this@EvSpeedApp)
+            UpdateDownloadManager.cleanupOldApks(this@EvSpeedApp)
+            cleanupOldSharedCards()
         }
 
         val osmConfig = Configuration.getInstance()
@@ -32,5 +33,16 @@ class EvSpeedApp : Application() {
         val cacheDir = File(cacheDir, "osmdroid").apply { mkdirs() }
         osmConfig.osmdroidBasePath = cacheDir
         osmConfig.osmdroidTileCache = File(cacheDir, "tiles").apply { mkdirs() }
+    }
+
+    private fun cleanupOldSharedCards() {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+            File(cacheDir, "shared_cards").listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoff) {
+                    file.delete()
+                }
+            }
+        }
     }
 }

@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import com.evspeed.app.data.AppPreferences
 
 class NavigationNotificationListener : NotificationListenerService() {
 
@@ -31,6 +32,9 @@ class NavigationNotificationListener : NotificationListenerService() {
         if (activeInstance === this) {
             activeInstance = null
         }
+        activeSourcePackage = null
+        activeNotificationKey = null
+        NavigationHudRepository.clear()
         super.onListenerDisconnected()
     }
 
@@ -102,9 +106,31 @@ class NavigationNotificationListener : NotificationListenerService() {
             bigText = bigText
         ) ?: return
 
-        val bitmap = extractBitmap(sbn.notification)
+        val isNavCategory = sbn.notification.category == Notification.CATEGORY_NAVIGATION
+        val hasNavSignals = parsed.distanceText.isNotEmpty() ||
+            parsed.etaText.isNotEmpty() ||
+            parsed.direction != ManeuverDirection.STRAIGHT
+        if (!isNavCategory && !hasNavSignals) return
+
+        AppPreferences.init(applicationContext)
+        val bitmap = if (AppPreferences.settings.value.gmapsHudEnabled) {
+            extractBitmap(sbn.notification)
+        } else {
+            null
+        }
         activeSourcePackage = sbn.packageName
         activeNotificationKey = sbn.key
+
+        val prev = NavigationHudRepository.state.value
+        val unchanged = prev.isActive &&
+            prev.direction == parsed.direction &&
+            prev.distanceText == parsed.distanceText &&
+            prev.instruction == parsed.instruction &&
+            prev.etaText == parsed.etaText &&
+            prev.remainingText == parsed.remainingText &&
+            prev.iconBitmap === bitmap
+        val updatedAt = if (unchanged) prev.updatedAtMillis else System.currentTimeMillis()
+
         NavigationHudRepository.update(
             NavigationHudState(
                 isActive = true,
@@ -114,7 +140,7 @@ class NavigationNotificationListener : NotificationListenerService() {
                 etaText = parsed.etaText,
                 remainingText = parsed.remainingText,
                 iconBitmap = bitmap,
-                updatedAtMillis = System.currentTimeMillis()
+                updatedAtMillis = updatedAt
             )
         )
     }

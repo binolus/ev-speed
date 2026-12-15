@@ -35,11 +35,15 @@ class EvSpeedCarPostTripSyncScreen(
 
     private val maxSoc: Int = (startSocPct ?: 100).coerceIn(1, 100)
     private var endSocPct: Int = initialEndSocPct.coerceIn(0, maxSoc)
+    private val minusIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus)).build()
+    }
+    private val plusIcon: CarIcon by lazy {
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus)).build()
+    }
 
     override fun onGetTemplate(): Template {
         val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
-        val minusIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus)).build()
-        val plusIcon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus)).build()
 
         val actualWhKm = if (autoCalibrateEnabled && startSocPct != null && tripDistanceKm >= 1.0) {
             EvRangeMath.calculateActualWhPerKm(
