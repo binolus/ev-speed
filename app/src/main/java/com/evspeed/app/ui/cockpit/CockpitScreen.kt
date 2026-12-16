@@ -160,7 +160,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
             hasFinePermission(context)
         hasBackgroundLocation = hasBackgroundPermission(context)
         if (hasFineLocation) {
-            LocationTrackingService.sendAction(context, LocationTrackingService.ACTION_START_PASSIVE)
+            runCatching {
+                LocationTrackingService.sendAction(
+                    context = context,
+                    action = LocationTrackingService.ACTION_START_PASSIVE,
+                    caller = LocationTrackingService.CALLER_PHONE
+                )
+            }
         }
     }
 
@@ -210,21 +216,37 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasFineLocation = hasFinePermission(context)
-                hasBackgroundLocation = hasBackgroundPermission(context)
-                NavigationNotificationListener.syncActive(context)
-                if (hasFineLocation) {
-                    LocationTrackingService.sendAction(
-                        context,
-                        LocationTrackingService.ACTION_START_PASSIVE
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    hasFineLocation = hasFinePermission(context)
+                    hasBackgroundLocation = hasBackgroundPermission(context)
+                    NavigationNotificationListener.syncActive(context)
+                    if (hasFineLocation) {
+                        runCatching {
+                            LocationTrackingService.sendAction(
+                                context = context,
+                                action = LocationTrackingService.ACTION_START_PASSIVE,
+                                caller = LocationTrackingService.CALLER_PHONE
+                            )
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    LocationTrackingService.stopPassiveIfRunning(
+                        context = context,
+                        caller = LocationTrackingService.CALLER_PHONE
                     )
                 }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            LocationTrackingService.stopPassiveIfRunning(
+                context = context,
+                caller = LocationTrackingService.CALLER_PHONE
+            )
         }
     }
 
@@ -245,7 +267,13 @@ fun CockpitScreen(modifier: Modifier = Modifier) {
         if (toRequest.isNotEmpty()) {
             permissionLauncher.launch(toRequest.toTypedArray())
         } else {
-            LocationTrackingService.sendAction(context, LocationTrackingService.ACTION_START_PASSIVE)
+            runCatching {
+                LocationTrackingService.sendAction(
+                    context = context,
+                    action = LocationTrackingService.ACTION_START_PASSIVE,
+                    caller = LocationTrackingService.CALLER_PHONE
+                )
+            }
         }
     }
 

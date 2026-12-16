@@ -190,3 +190,11 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **AARE / Android Auto Polish (`EvSpeedCarCockpitScreen.kt`, `EvSpeedCarSurfaceRenderer.kt`, `EvSpeedCarStartSocScreen.kt`, `EvSpeedCarPostTripSyncScreen.kt`):**
   - Eliminate all per-frame `Color.parseColor`, `Typeface.create`, `Paint`, `Path`, `RectF`, and `Regex` allocations in `EvSpeedCarSurfaceRenderer`, pause surface redraws when below `STARTED`, and cache `CarIcon` instances.
   - Fix `awaitingAareStopSync` stuck flag on zero-fix stop, clip left header (`bikeName`/`REC` pill) to `speedArea`, guard battery bar height on compact `800x480` displays, collapse empty top footer row cleanly, show GPS status & missing-permission `CarToast`, and avoid clobbering stale `BikeEntity` on Post-Trip save.
+
+---
+
+## v1.4.2 (Completed): Idle GPS Battery Drain Fix
+- **Stop Idle Background GPS (`CockpitScreen.kt`, `EvSpeedCarCockpitScreen.kt`, `LocationTrackingService.kt`):**
+  - Release the `"phone"` passive GPS caller in `CockpitScreen` on `ON_STOP` and `onDispose` (switching tabs, locking screen, or backgrounding the app) via `LocationTrackingService.stopPassiveIfRunning()`, preventing `PRIORITY_HIGH_ACCURACY` GPS from running 24/7 while idle.
+  - Tie the `"car"` passive GPS caller in `EvSpeedCarCockpitScreen` to `onStart`/`onStop`/`onDestroy` so GPS stays active while EV Speed is visible on AARE (even with the phone screen locked) and turns off immediately when leaving EV Speed on AARE while not recording.
+  - Restrict `START_STICKY` strictly to active recording/saving (`START_NOT_STICKY` for passive mode) and release `"phone"` passive GPS in `onTaskRemoved()` when swiped from Recents. Active Foreground Service trip recording remains uninterrupted when the screen is locked or backgrounded.

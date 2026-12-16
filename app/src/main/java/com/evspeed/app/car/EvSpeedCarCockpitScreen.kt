@@ -77,16 +77,6 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
             carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
         }
 
-        if (hasLocationPermission()) {
-            runCatching {
-                LocationTrackingService.sendAction(
-                    context = carContext,
-                    action = LocationTrackingService.ACTION_START_PASSIVE,
-                    caller = LocationTrackingService.CALLER_CAR
-                )
-            }
-        }
-
         val db = AppDatabase.getInstance(carContext)
         val bikeDao = db.bikeDao()
         val tripDao = db.tripDao()
@@ -176,11 +166,24 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
 
     override fun onStart(owner: LifecycleOwner) {
         isScreenStarted = true
+        if (hasLocationPermission()) {
+            runCatching {
+                LocationTrackingService.sendAction(
+                    context = carContext,
+                    action = LocationTrackingService.ACTION_START_PASSIVE,
+                    caller = LocationTrackingService.CALLER_CAR
+                )
+            }
+        }
         renderSurface()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         isScreenStarted = false
+        LocationTrackingService.stopPassiveIfRunning(
+            context = carContext,
+            caller = LocationTrackingService.CALLER_CAR
+        )
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -190,13 +193,10 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
             carContext.getCarService(AppManager::class.java).setSurfaceCallback(null)
         }
         surfaceContainer = null
-        runCatching {
-            LocationTrackingService.sendAction(
-                context = carContext,
-                action = LocationTrackingService.ACTION_STOP_PASSIVE,
-                caller = LocationTrackingService.CALLER_CAR
-            )
-        }
+        LocationTrackingService.stopPassiveIfRunning(
+            context = carContext,
+            caller = LocationTrackingService.CALLER_CAR
+        )
     }
 
     override fun onGetTemplate(): Template {

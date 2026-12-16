@@ -182,6 +182,7 @@ class LocationTrackingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         ensureNotificationChannel()
     }
@@ -212,7 +213,7 @@ class LocationTrackingService : Service() {
             }
             ACTION_STOP_RECORDING -> stopRecordingAndSave()
         }
-        return if (isRecording || passiveCallers.isNotEmpty() || isSavingTrip) {
+        return if (isRecording || isSavingTrip) {
             START_STICKY
         } else {
             START_NOT_STICKY
@@ -221,7 +222,15 @@ class LocationTrackingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopPassiveIfIdle(CALLER_PHONE)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         stopLocationUpdates()
         tickerJob?.cancel()
         passiveTickerJob?.cancel()
@@ -708,6 +717,16 @@ class LocationTrackingService : Service() {
         const val EXTRA_CALLER = "com.evspeed.app.extra.CALLER"
         const val CALLER_PHONE = "phone"
         const val CALLER_CAR = "car"
+
+        @Volatile
+        private var activeInstance: LocationTrackingService? = null
+
+        fun stopPassiveIfRunning(context: Context, caller: String = CALLER_PHONE) {
+            val instance = activeInstance ?: return
+            instance.serviceScope.launch {
+                instance.stopPassiveIfIdle(caller)
+            }
+        }
 
         fun sendAction(
             context: Context,
