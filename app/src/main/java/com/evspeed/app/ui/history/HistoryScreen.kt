@@ -201,7 +201,10 @@ fun HistoryScreen(
             AnalyticsSection(
                 trips = trips,
                 chargingLogs = chargingLogs,
-                avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm
+                avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
+                capacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh,
+                tariffIdrPerKwh = settings.electricityTariffIdr,
+                isEnglish = settings.language == AppLanguage.EN
             )
         } else {
             if (trips.isEmpty()) {
@@ -322,29 +325,64 @@ private fun HistorySummaryCard(
 private fun AnalyticsSection(
     trips: List<TripEntity>,
     chargingLogs: List<ChargingLogEntity>,
-    avgWhPerKm: Double
+    avgWhPerKm: Double,
+    capacityWh: Double,
+    tariffIdrPerKwh: Int,
+    isEnglish: Boolean
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    var selectedPeriod by rememberSaveable { mutableIntStateOf(0) } // 0 = This Month, 1 = All Time
+
     val zone = remember { ZoneId.systemDefault() }
     val nowZdt = remember(trips.size) { ZonedDateTime.now(zone) }
     val monthStartMillis = remember(nowZdt) {
         nowZdt.withDayOfMonth(1).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     }
 
-    val monthTrips = remember(trips, monthStartMillis) {
-        trips.filter { it.startedAtMillis >= monthStartMillis }
+    val periodTrips = remember(trips, selectedPeriod, monthStartMillis) {
+        if (selectedPeriod == 0) trips.filter { it.startedAtMillis >= monthStartMillis } else trips
     }
-    val monthCharges = remember(chargingLogs, monthStartMillis) {
-        chargingLogs.filter { it.chargedAtMillis >= monthStartMillis }
+    val periodCharges = remember(chargingLogs, selectedPeriod, monthStartMillis) {
+        if (selectedPeriod == 0) chargingLogs.filter { it.chargedAtMillis >= monthStartMillis } else chargingLogs
     }
-    val monthKm = remember(monthTrips) { monthTrips.sumOf { it.distanceMeters } / 1000.0 }
-    val monthChargeCostIdr = remember(monthCharges) { monthCharges.sumOf { it.costIdr } }
-    val savings = remember(monthKm, monthChargeCostIdr) {
-        EvRangeMath.calculateEvVsPetrolSavings(
-            totalDistanceKm = monthKm,
-            totalChargingCostIdr = monthChargeCostIdr
+
+    val periodKm = remember(periodTrips) { periodTrips.sumOf { it.distanceMeters } / 1000.0 }
+    val avgKmPerTrip = if (periodTrips.isNotEmpty()) periodKm / periodTrips.size else 0.0
+    val periodChargeCostIdr = remember(periodCharges) { periodCharges.sumOf { it.costIdr } }
+
+    val actualWhPerKm = remember(periodTrips, capacityWh) {
+        val validSamples = periodTrips.mapNotNull { t ->
+            val distKm = t.distanceMeters / 1000.0
+            val whKm = EvRangeMath.calculateActualWhPerKm(
+                distanceKm = distKm,
+                startSocPct = t.startSocPct,
+                endSocPct = t.endSocPct,
+                capacityWh = capacityWh
+            )
+            if (whKm != null) distKm to whKm else null
+        }
+        EvRangeMath.computeWeightedActualWhPerKm(validSamples)
+    }
+    val effectiveWhPerKm = actualWhPerKm ?: avgWhPerKm
+    val estimatedEnergyKwh = remember(periodKm, effectiveWhPerKm) {
+        (periodKm * effectiveWhPerKm) / 1000.0
+    }
+    val estimatedEvCostIdr = remember(periodKm, effectiveWhPerKm, tariffIdrPerKwh) {
+        EvRangeMath.estimateElectricCostIdr(
+            distanceKm = periodKm,
+            whPerKm = effectiveWhPerKm,
+            tariffIdrPerKwh = tariffIdrPerKwh
         )
+    }
+    val savings = remember(periodKm, estimatedEvCostIdr) {
+        EvRangeMath.calculateEvVsPetrolSavings(
+            totalDistanceKm = periodKm,
+            totalChargingCostIdr = estimatedEvCostIdr
+        )
+    }
+    val co2SavedKg = remember(periodKm) {
+        EvRangeMath.estimateCo2SavedKg(periodKm)
     }
 
     val weeklyKm = remember(trips, nowZdt) {
@@ -359,6 +397,10 @@ private fun AnalyticsSection(
         }
         bins.toList()
     }
+    val weekLabels = remember(isEnglish, strings.thisWeekShortLabel) {
+        if (isEnglish) listOf("-3w", "-2w", "-1w", strings.thisWeekShortLabel)
+        else listOf("-3m", "-2m", "-1m", strings.thisWeekShortLabel)
+    }
 
     val idrFmt = remember { NumberFormat.getNumberInstance(Locale("in", "ID")) }
 
@@ -368,6 +410,48 @@ private fun AnalyticsSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Period Filter: This Month | All Time
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    0 to strings.periodThisMonthLabel,
+                    1 to strings.periodAllTimeLabel
+                ).forEach { (idx, label) ->
+                    val selected = selectedPeriod == idx
+                    Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = if (selected) palette.accent else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedPeriod = idx }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (selected) palette.onAccent else palette.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 7.dp, horizontal = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hero Savings Card (Distance-based EV cost vs Petrol)
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
@@ -391,8 +475,72 @@ private fun AnalyticsSection(
                 Text(
                     text = "${strings.evSavingsComparePrefix} Rp ${idrFmt.format(savings.evCostPerKmIdr)}/km vs Rp ${idrFmt.format(savings.petrolCostPerKmIdr)}/km",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = strings.petrolRefFootnote,
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
+            }
+        }
+
+        // 2x2 EV KPI Grid
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (selectedPeriod == 0) strings.monthlyDistanceLabel else strings.distanceLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        text = "${String.format(Locale.US, "%.1f", periodKm)} km",
+                        style = TabularMetricStyle.copy(fontSize = 20.sp),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "${periodTrips.size} ${strings.tripCountUnit} · ${strings.avgShortLabel} ${String.format(Locale.US, "%.1f", avgKmPerTrip)} km",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (actualWhPerKm != null) strings.actualEfficiencyLabel else strings.avgWhKmStatLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        text = "${effectiveWhPerKm.roundToInt()} Wh/km",
+                        style = TabularMetricStyle.copy(fontSize = 20.sp),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Baseline ${avgWhPerKm.roundToInt()} Wh/km",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -407,11 +555,18 @@ private fun AnalyticsSection(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.monthlyDistanceLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    Text(strings.estimatedEnergyLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     Text(
-                        text = "${String.format(Locale.US, "%.1f", monthKm)} km",
+                        text = "${String.format(Locale.US, "%.2f", estimatedEnergyKwh)} kWh",
                         style = TabularMetricStyle.copy(fontSize = 20.sp),
                         color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Est. Rp ${idrFmt.format(estimatedEvCostIdr)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -422,11 +577,18 @@ private fun AnalyticsSection(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.avgWhKmStatLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    Text(strings.co2SavedLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     Text(
-                        text = "${avgWhPerKm.roundToInt()} Wh/km",
+                        text = "${String.format(Locale.US, "%.1f", co2SavedKg)} kg",
                         style = TabularMetricStyle.copy(fontSize = 20.sp),
-                        color = palette.textPrimary
+                        color = palette.success
+                    )
+                    Text(
+                        text = "${strings.loggedChargesLabel}: ${periodCharges.size}x · Rp ${idrFmt.format(periodChargeCostIdr)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -444,13 +606,14 @@ private fun AnalyticsSection(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(strings.weeklyChartTitle, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                     Text(
-                        text = "${monthCharges.size}x ${strings.chargesShortUnit} · Rp ${idrFmt.format(monthChargeCostIdr)}",
+                        text = "${String.format(Locale.US, "%.0f", weeklyKm.sum())} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.textSecondary
+                        color = palette.accent
                     )
                 }
 
@@ -498,9 +661,10 @@ private fun AnalyticsSection(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "W${idx + 1}",
+                                text = weekLabels[idx],
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary
+                                color = if (idx == 3) palette.accent else palette.textSecondary,
+                                maxLines = 1
                             )
                             Text(
                                 text = "${String.format(Locale.US, "%.0f", km)} km",

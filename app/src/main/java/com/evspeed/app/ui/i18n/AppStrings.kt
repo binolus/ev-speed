@@ -277,6 +277,18 @@ interface AppStrings {
     val grantedBadge: String
     val deviationPrefix: String
     val chargesShortUnit: String
+    val periodThisMonthLabel: String
+    val periodAllTimeLabel: String
+    val actualEfficiencyLabel: String
+    val estimatedEnergyLabel: String
+    val co2SavedLabel: String
+    val thisWeekShortLabel: String
+    val petrolRefFootnote: String
+    val loggedChargesLabel: String
+    val totalServiceCostLabel: String
+    val totalServicesCountLabel: String
+    val lastServicedPrefix: String
+    val editServiceLogTitlePrefix: String
 }
 
 object IndonesianStrings : AppStrings {
@@ -546,6 +558,18 @@ object IndonesianStrings : AppStrings {
     override val grantedBadge = "Aktif"
     override val deviationPrefix = "Deviasi:"
     override val chargesShortUnit = "cas"
+    override val periodThisMonthLabel = "Bulan Ini"
+    override val periodAllTimeLabel = "Semua Waktu"
+    override val actualEfficiencyLabel = "Efisiensi Aktual"
+    override val estimatedEnergyLabel = "Energi Terpakai"
+    override val co2SavedLabel = "CO₂ Dihemat"
+    override val thisWeekShortLabel = "Minggu ini"
+    override val petrolRefFootnote = "Ref. bensin Rp 10.000/L (45 km/L) · biaya EV berdasar jarak & tarif PLN"
+    override val loggedChargesLabel = "Log Cas"
+    override val totalServiceCostLabel = "Total Biaya Servis"
+    override val totalServicesCountLabel = "Total Servis"
+    override val lastServicedPrefix = "Terakhir:"
+    override val editServiceLogTitlePrefix = "Edit Servis:"
 }
 
 object EnglishStrings : AppStrings {
@@ -815,6 +839,18 @@ object EnglishStrings : AppStrings {
     override val grantedBadge = "Granted"
     override val deviationPrefix = "Deviation:"
     override val chargesShortUnit = "charges"
+    override val periodThisMonthLabel = "This Month"
+    override val periodAllTimeLabel = "All Time"
+    override val actualEfficiencyLabel = "Actual Efficiency"
+    override val estimatedEnergyLabel = "Energy Used"
+    override val co2SavedLabel = "CO₂ Avoided"
+    override val thisWeekShortLabel = "This wk"
+    override val petrolRefFootnote = "Ref. petrol Rp 10,000/L (45 km/L) · EV cost based on distance & tariff"
+    override val loggedChargesLabel = "Logged Charges"
+    override val totalServiceCostLabel = "Total Service Cost"
+    override val totalServicesCountLabel = "Services Logged"
+    override val lastServicedPrefix = "Last:"
+    override val editServiceLogTitlePrefix = "Edit Service:"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings {

@@ -93,14 +93,23 @@ object EvSpeedCarSurfaceRenderer {
         bgPaint.color = bgColor
         canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), bgPaint)
 
-        if (!visibleArea.isEmpty && visibleArea.width() > 100 && visibleArea.height() > 100) {
-            safeRect.set(visibleArea)
+        val hasValidVisibleArea = !visibleArea.isEmpty && visibleArea.width() > 100 && visibleArea.height() > 100
+        val leftEdge = if (hasValidVisibleArea) visibleArea.left.toFloat() else 0f
+        val rightEdge = if (hasValidVisibleArea) visibleArea.right.toFloat() else canvas.width.toFloat()
+        val bottomEdge = if (hasValidVisibleArea) visibleArea.bottom.toFloat() else canvas.height.toFloat()
+        val actionStripBottom = if (hasValidVisibleArea && visibleArea.top > 0) {
+            visibleArea.top.toFloat()
         } else {
-            safeRect.set(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat())
+            (canvas.height * 0.16f).coerceIn(48f, 96f)
         }
 
-        val padX = (safeRect.width() * 0.04f).coerceIn(18f, 44f)
-        val padY = (safeRect.height() * 0.045f).coerceIn(14f, 32f)
+        // Use full top-to-bottom viewport on the left (only respecting left rail & bottom bar)
+        // so the top-left header aligns horizontally with the top-right ActionStrip instead of
+        // leaving an empty band above the speedometer.
+        safeRect.set(leftEdge, 0f, rightEdge, bottomEdge)
+
+        val padX = (safeRect.width() * 0.035f).coerceIn(16f, 40f)
+        val padY = (safeRect.height() * 0.04f).coerceIn(14f, 28f)
         contentRect.set(
             safeRect.left + padX,
             safeRect.top + padY,
@@ -150,7 +159,11 @@ object EvSpeedCarSurfaceRenderer {
         // Top-left header (clipped to speedArea so long bike names never overflow into HUD or ActionStrip)
         val headerSize = (content.height() * 0.052f).coerceIn(15f, 26f)
         val brandBaseline = speedArea.top + headerSize
-        val headerClipRight = if (showHud) speedArea.right else (speedArea.right - 160f).coerceAtLeast(speedArea.left + 120f)
+        val headerClipRight = if (showHud) {
+            speedArea.right
+        } else {
+            (speedArea.right - 220f).coerceAtLeast(speedArea.left + 140f)
+        }
         canvas.save()
         canvas.clipRect(speedArea.left, speedArea.top - 4f, headerClipRight, brandBaseline + 10f)
 
@@ -356,10 +369,10 @@ object EvSpeedCarSurfaceRenderer {
             borderPaint.strokeWidth = 2f
             canvas.drawLine(dividerX, content.top, dividerX, content.bottom, borderPaint)
 
-            val topClearance = (content.height() * 0.16f).coerceIn(44f, 84f)
+            val hudTop = maxOf(content.top, actionStripBottom + padY * 0.35f)
             hudAreaRect.set(
                 dividerX + padX * 0.45f,
-                content.top + topClearance,
+                hudTop,
                 content.right,
                 content.bottom
             )

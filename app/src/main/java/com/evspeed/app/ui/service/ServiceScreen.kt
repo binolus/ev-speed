@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
+import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.data.ChargingLogEntity
 import com.evspeed.app.data.ServiceItemEntity
@@ -128,6 +129,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     var itemToEdit by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToLog by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToDelete by remember { mutableStateOf<ServiceItemEntity?>(null) }
+    var logToEdit by remember { mutableStateOf<ServiceLogEntity?>(null) }
     var logToDelete by remember { mutableStateOf<ServiceLogEntity?>(null) }
     var chargeToEdit by remember { mutableStateOf<ChargingLogEntity?>(null) }
     var chargeToDelete by remember { mutableStateOf<ChargingLogEntity?>(null) }
@@ -278,9 +280,11 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             val displayName = DefaultServiceLocalization.localizeName(item.name, settings.language)
                             val displayNotes = DefaultServiceLocalization.localizeNotes(item.notes, settings.language)
                             ServiceItemRow(
+                                item = item,
                                 displayName = displayName,
                                 displayNotes = displayNotes,
                                 status = status,
+                                language = settings.language,
                                 onEdit = { itemToEdit = item },
                                 onLogService = { itemToLog = item },
                                 onDelete = { itemToDelete = item }
@@ -290,6 +294,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                 }
             }
             1 -> {
+                val totalServiceCost = remember(logs) { logs.sumOf { it.costIdr } }
                 if (logs.isEmpty()) {
                     EmptyServiceBlock(
                         title = strings.emptyLogsTitle,
@@ -303,11 +308,55 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
+                        item(key = "service_cost_summary") {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = palette.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = strings.totalServicesCountLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.textSecondary
+                                        )
+                                        Text(
+                                            text = "${logs.size}x",
+                                            style = TabularMetricStyle.copy(fontSize = 18.sp),
+                                            color = palette.accent
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = strings.totalServiceCostLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.textSecondary
+                                        )
+                                        Text(
+                                            text = Formatters.formatRupiah(totalServiceCost),
+                                            style = TabularMetricStyle.copy(fontSize = 18.sp),
+                                            color = palette.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         items(logs, key = { it.id }) { log ->
                             val displayName = DefaultServiceLocalization.localizeName(log.itemName, settings.language)
                             ServiceLogRow(
                                 displayName = displayName,
                                 log = log,
+                                language = settings.language,
+                                onEdit = { logToEdit = log },
                                 onDelete = { logToDelete = log }
                             )
                             HorizontalDivider(color = palette.border, thickness = 1.dp)
@@ -400,6 +449,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         items(chargingLogs, key = { it.id }) { charge ->
                             ChargingLogRow(
                                 charge = charge,
+                                language = settings.language,
                                 onEdit = { chargeToEdit = charge },
                                 onDelete = { chargeToDelete = charge }
                             )
@@ -616,6 +666,30 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         )
     }
 
+    logToEdit?.let { editing ->
+        val displayName = DefaultServiceLocalization.localizeName(editing.itemName, settings.language)
+        LogServiceDialog(
+            displayName = displayName,
+            suggestedOdometerKm = editing.odometerKm,
+            initialCostIdr = editing.costIdr,
+            initialNotes = editing.notes,
+            isEditing = true,
+            onDismiss = { logToEdit = null },
+            onConfirm = { odoKm, costIdr, notes ->
+                logToEdit = null
+                scope.launch(Dispatchers.IO) {
+                    serviceDao.insertLog(
+                        editing.copy(
+                            odometerKm = odoKm,
+                            costIdr = costIdr,
+                            notes = notes
+                        )
+                    )
+                }
+            }
+        )
+    }
+
     itemToDelete?.let { target ->
         val displayName = DefaultServiceLocalization.localizeName(target.name, settings.language)
         AlertDialog(
@@ -736,9 +810,11 @@ private fun SegmentTabButton(
 
 @Composable
 private fun ServiceItemRow(
+    item: ServiceItemEntity,
     displayName: String,
     displayNotes: String,
     status: ServiceStatus,
+    language: AppLanguage,
     onEdit: () -> Unit,
     onLogService: () -> Unit,
     onDelete: () -> Unit
@@ -859,6 +935,14 @@ private fun ServiceItemRow(
                     }
                 }
             }
+
+            if (item.lastServiceDateMillis > 0L) {
+                Text(
+                    text = "${strings.lastServicedPrefix} ${Formatters.formatDateOnly(item.lastServiceDateMillis, language)} · ${Formatters.formatOdometerKm(item.lastServiceOdometerKm)} km",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary
+                )
+            }
         }
     }
 }
@@ -867,6 +951,8 @@ private fun ServiceItemRow(
 private fun ServiceLogRow(
     displayName: String,
     log: ServiceLogEntity,
+    language: AppLanguage,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = EvTheme.colors
@@ -888,7 +974,7 @@ private fun ServiceLogRow(
                 color = palette.textPrimary
             )
             Text(
-                text = "${Formatters.formatDateOnly(log.serviceDateMillis)} · Odo ${Formatters.formatOdometerKm(log.odometerKm)} km",
+                text = "${Formatters.formatDateOnly(log.serviceDateMillis, language)} · Odo ${Formatters.formatOdometerKm(log.odometerKm)} km",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
@@ -904,13 +990,23 @@ private fun ServiceLogRow(
                 )
             }
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = strings.deleteAction,
-                tint = palette.textSecondary,
-                modifier = Modifier.size(18.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "${strings.editServiceLogTitlePrefix} $displayName",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = strings.deleteAction,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -918,6 +1014,7 @@ private fun ServiceLogRow(
 @Composable
 private fun ChargingLogRow(
     charge: ChargingLogEntity,
+    language: AppLanguage,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -939,9 +1036,20 @@ private fun ChargingLogRow(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textPrimary
             )
-            val durPart = if (charge.durationMinutes > 0) " · ${charge.durationMinutes}m" else ""
+            val durPart = if (charge.durationMinutes > 0) {
+                val powerPart = if (charge.energyKwh > 0.0) {
+                    val avgKw = charge.energyKwh / (charge.durationMinutes / 60.0)
+                    if (avgKw >= 1.0) String.format(Locale.US, " (~%.2f kW)", avgKw)
+                    else " (~${(avgKw * 1000.0).roundToInt()} W)"
+                } else {
+                    ""
+                }
+                " · ${charge.durationMinutes}m$powerPart"
+            } else {
+                ""
+            }
             Text(
-                text = "${Formatters.formatDateTime(charge.chargedAtMillis)}$durPart · ${Formatters.formatRupiah(charge.costIdr)}",
+                text = "${Formatters.formatDateTime(charge.chargedAtMillis, language)}$durPart · ${Formatters.formatRupiah(charge.costIdr)}",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
@@ -1173,14 +1281,21 @@ private fun ServiceItemEditorDialog(
 private fun LogServiceDialog(
     displayName: String,
     suggestedOdometerKm: Double,
+    initialCostIdr: Long = 0L,
+    initialNotes: String = "",
+    isEditing: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (odometerKm: Double, costIdr: Long, notes: String) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var odoInput by remember { mutableStateOf(Formatters.formatOdometerKm(suggestedOdometerKm)) }
-    var costInput by remember { mutableStateOf("") }
-    var notesInput by remember { mutableStateOf("") }
+    var odoInput by remember(suggestedOdometerKm) {
+        mutableStateOf(Formatters.formatOdometerKm(suggestedOdometerKm))
+    }
+    var costInput by remember(initialCostIdr) {
+        mutableStateOf(if (initialCostIdr > 0L) initialCostIdr.toString() else "")
+    }
+    var notesInput by remember(initialNotes) { mutableStateOf(initialNotes) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1188,7 +1303,12 @@ private fun LogServiceDialog(
         containerColor = palette.surface,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textSecondary,
-        title = { Text("${strings.logServiceTitlePrefix} $displayName") },
+        title = {
+            Text(
+                if (isEditing) "${strings.editServiceLogTitlePrefix} $displayName"
+                else "${strings.logServiceTitlePrefix} $displayName"
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

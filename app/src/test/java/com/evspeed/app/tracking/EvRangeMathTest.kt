@@ -51,8 +51,13 @@ class EvRangeMathTest {
         )!!
         assertEquals(23.04, actual, 0.01)
 
-        // Too short (<1 km) or <2% drop -> null
+        // 1% drop over 1.5 km -> 34.56 / 1.5 = 23.04 Wh/km (now accepted)
+        val onePct = EvRangeMath.calculateActualWhPerKm(1.5, 80, 79, 3456.0)!!
+        assertEquals(23.04, onePct, 0.01)
+
+        // Too short (<1 km), 0% drop, or outlier (<8 Wh/km) -> null
         assertNull(EvRangeMath.calculateActualWhPerKm(0.8, 80, 60, 3456.0))
+        assertNull(EvRangeMath.calculateActualWhPerKm(2.0, 80, 80, 3456.0))
         assertNull(EvRangeMath.calculateActualWhPerKm(15.0, 80, 79, 3456.0))
 
         // 450 km on petrol @45 km/L & Rp10,000/L = Rp100,000 vs EV charging Rp22,500
@@ -122,5 +127,22 @@ class EvRangeMathTest {
         assertEquals(28.0, EvRangeMath.blendWhPerKmBaseline(24.0, 34.0, 30.0), 0.001)
         // Invalid baseline -> falls back to clamped trip Wh/km
         assertEquals(34.0, EvRangeMath.blendWhPerKmBaseline(0.0, 34.0, 10.0), 0.001)
+    }
+
+    @Test
+    fun `estimates electric cost CO2 saved and distance-weighted actual Wh per km`() {
+        // 100 km @ 25 Wh/km = 2.5 kWh * Rp 1700 = Rp 4250
+        assertEquals(4250L, EvRangeMath.estimateElectricCostIdr(100.0, 25.0, 1700))
+        assertEquals(0L, EvRangeMath.estimateElectricCostIdr(0.0, 25.0, 1700))
+
+        // 45 km avoided 1L petrol = 2.31 kg CO2
+        assertEquals(2.31, EvRangeMath.estimateCo2SavedKg(45.0), 0.001)
+
+        // Weighted average: (10*20 + 30*28) / 40 = 26.0 Wh/km
+        val weighted = EvRangeMath.computeWeightedActualWhPerKm(
+            listOf(10.0 to 20.0, 30.0 to 28.0)
+        )!!
+        assertEquals(26.0, weighted, 0.001)
+        assertNull(EvRangeMath.computeWeightedActualWhPerKm(emptyList()))
     }
 }
