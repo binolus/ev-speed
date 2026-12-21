@@ -46,6 +46,12 @@ interface ServiceDao {
     @Query("SELECT * FROM service_logs WHERE bikeId = :bikeId ORDER BY serviceDateMillis DESC")
     fun observeLogsByBike(bikeId: Long): Flow<List<ServiceLogEntity>>
 
+    @Query("SELECT * FROM service_logs WHERE serviceItemId = :serviceItemId ORDER BY serviceDateMillis DESC, odometerKm DESC")
+    suspend fun getLogsByItemOnce(serviceItemId: Long): List<ServiceLogEntity>
+
+    @Query("SELECT * FROM service_items WHERE id = :itemId LIMIT 1")
+    suspend fun getItemByIdOnce(itemId: Long): ServiceItemEntity?
+
     @Query("SELECT * FROM service_logs ORDER BY serviceDateMillis DESC")
     suspend fun getAllLogsOnce(): List<ServiceLogEntity>
 

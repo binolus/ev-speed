@@ -41,6 +41,7 @@ data class BackupPayload(
     val showCockpitBattery: Boolean = true,
     val showCockpitRange: Boolean = true,
     val showCockpitAvgEfficiency: Boolean = true,
+    val riderSimExpiryMillis: Long? = null,
     val bikes: List<BikeEntity> = emptyList(),
     val trips: List<TripEntity>,
     val serviceItems: List<ServiceItemEntity>,
@@ -89,6 +90,7 @@ object BackupCodec {
                 put("showCockpitBattery", payload.showCockpitBattery)
                 put("showCockpitRange", payload.showCockpitRange)
                 put("showCockpitAvgEfficiency", payload.showCockpitAvgEfficiency)
+                if (payload.riderSimExpiryMillis != null) put("riderSimExpiryMillis", payload.riderSimExpiryMillis) else put("riderSimExpiryMillis", JSONObject.NULL)
             })
             put("bikes", JSONArray().apply {
                 payload.bikes.forEach { b ->
@@ -129,6 +131,7 @@ object BackupCodec {
                         put("routeJson", t.routeJson)
                         if (t.startSocPct != null) put("startSocPct", t.startSocPct) else put("startSocPct", JSONObject.NULL)
                         if (t.endSocPct != null) put("endSocPct", t.endSocPct) else put("endSocPct", JSONObject.NULL)
+                        put("whKmCalibrated", t.whKmCalibrated)
                     })
                 }
             })
@@ -243,6 +246,9 @@ object BackupCodec {
         val showCockpitBattery = settingsObj.optBoolean("showCockpitBattery", true)
         val showCockpitRange = settingsObj.optBoolean("showCockpitRange", true)
         val showCockpitAvgEfficiency = settingsObj.optBoolean("showCockpitAvgEfficiency", true)
+        val riderSimExpiryMillis = if (settingsObj.has("riderSimExpiryMillis") && !settingsObj.isNull("riderSimExpiryMillis")) {
+            settingsObj.optLong("riderSimExpiryMillis", 0L).takeIf { it > 0L }
+        } else null
 
         try {
             val bikesArr = root.optJSONArray("bikes") ?: JSONArray()
@@ -301,7 +307,8 @@ object BackupCodec {
                         routeJson = o.optString("routeJson", "[]"),
                         startSocPct = startSoc,
                         endSocPct = endSoc,
-                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L)
+                        bikeId = o.optLong("bikeId", 1L).coerceAtLeast(1L),
+                        whKmCalibrated = o.optBoolean("whKmCalibrated", false)
                     )
                 )
             }
@@ -405,6 +412,7 @@ object BackupCodec {
                 showCockpitBattery = showCockpitBattery,
                 showCockpitRange = showCockpitRange,
                 showCockpitAvgEfficiency = showCockpitAvgEfficiency,
+                riderSimExpiryMillis = riderSimExpiryMillis,
                 bikes = bikes,
                 trips = trips,
                 serviceItems = serviceItems,

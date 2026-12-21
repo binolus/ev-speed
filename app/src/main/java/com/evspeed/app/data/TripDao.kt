@@ -48,6 +48,12 @@ interface TripDao {
     @Query("UPDATE trips SET endSocPct = :endSocPct WHERE id = :tripId")
     suspend fun updateEndSocPct(tripId: Long, endSocPct: Int)
 
+    @Query("UPDATE trips SET endSocPct = :endSocPct, whKmCalibrated = :calibrated WHERE id = :tripId")
+    suspend fun updateEndSocAndCalibration(tripId: Long, endSocPct: Int, calibrated: Boolean)
+
+    @Query("UPDATE trips SET whKmCalibrated = :calibrated WHERE id = :tripId")
+    suspend fun markWhKmCalibrated(tripId: Long, calibrated: Boolean = true)
+
     @Query("DELETE FROM trips WHERE id = :tripId")
     suspend fun deleteTripById(tripId: Long)
 

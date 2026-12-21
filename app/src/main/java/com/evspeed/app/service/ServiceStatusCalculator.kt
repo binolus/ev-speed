@@ -1,13 +1,17 @@
 package com.evspeed.app.service
 
 import com.evspeed.app.data.ServiceItemEntity
-import java.util.concurrent.TimeUnit
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.math.max
+import kotlin.math.min
 
 enum class ServiceUrgency {
     OVERDUE,
     DUE_SOON,
-    OK
+    OK,
+    NONE
 }
 
 data class ServiceStatus(
@@ -31,11 +35,25 @@ object ServiceStatusCalculator {
         val intervalKm = item.intervalKm?.takeIf { it > 0 }
         val intervalDays = item.intervalDays?.takeIf { it > 0 }
 
-        val kmUsed = (currentOdometerKm - item.lastServiceOdometerKm).coerceAtLeast(0.0)
+        if (intervalKm == null && intervalDays == null) {
+            return ServiceStatus(
+                urgency = ServiceUrgency.NONE,
+                remainingKm = null,
+                remainingDays = null,
+                progressFraction = 0f
+            )
+        }
+
+        val safeCurrentOdo = if (currentOdometerKm.isFinite()) currentOdometerKm else 0.0
+        val safeLastOdo = if (item.lastServiceOdometerKm.isFinite()) item.lastServiceOdometerKm else 0.0
+        val kmUsed = (safeCurrentOdo - safeLastOdo).coerceAtLeast(0.0)
         val remainingKm = intervalKm?.let { it.toDouble() - kmUsed }
         val kmFraction = intervalKm?.let { (kmUsed / it.toDouble()).toFloat() } ?: 0f
 
-        val elapsedDays = TimeUnit.MILLISECONDS.toDays((nowMillis - item.lastServiceDateMillis).coerceAtLeast(0L))
+        val zone = ZoneId.systemDefault()
+        val lastDate = Instant.ofEpochMilli(item.lastServiceDateMillis.coerceAtLeast(0L)).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val elapsedDays = ChronoUnit.DAYS.between(lastDate, today).coerceAtLeast(0L)
         val remainingDays = intervalDays?.let { it.toLong() - elapsedDays }
         val dayFraction = intervalDays?.let { (elapsedDays.toDouble() / it.toDouble()).toFloat() } ?: 0f
 
@@ -44,9 +62,15 @@ object ServiceStatusCalculator {
         val isOverdueKm = remainingKm != null && remainingKm <= 0.0
         val isOverdueDays = remainingDays != null && remainingDays <= 0L
 
-        val soonKmThreshold = intervalKm?.let { max(it * DUE_SOON_KM_FRACTION, DUE_SOON_MIN_KM).coerceAtMost(it.toDouble()) }
+        val soonKmThreshold = intervalKm?.let {
+            val base = max(it * DUE_SOON_KM_FRACTION, DUE_SOON_MIN_KM)
+            min(base, it * 0.5)
+        }
+        val soonDaysThreshold = intervalDays?.let {
+            min(DUE_SOON_DAYS, max(1L, it.toLong() / 4L))
+        }
         val isDueSoonKm = remainingKm != null && soonKmThreshold != null && remainingKm <= soonKmThreshold
-        val isDueSoonDays = remainingDays != null && remainingDays <= DUE_SOON_DAYS
+        val isDueSoonDays = remainingDays != null && soonDaysThreshold != null && remainingDays <= soonDaysThreshold
 
         val urgency = when {
             isOverdueKm || isOverdueDays -> ServiceUrgency.OVERDUE

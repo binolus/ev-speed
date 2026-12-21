@@ -55,4 +55,34 @@ class ServiceStatusCalculatorTest {
         assertEquals(ServiceUrgency.OVERDUE, status.urgency)
         assertEquals(-5L, status.remainingDays)
     }
+
+    @Test
+    fun `marks item NONE when no intervals are configured`() {
+        val now = 1_700_000_000_000L
+        val item = ServiceItemEntity(
+            id = 4L,
+            name = "Custom Note",
+            intervalKm = null,
+            intervalDays = null,
+            lastServiceOdometerKm = 500.0,
+            lastServiceDateMillis = now
+        )
+        val status = ServiceStatusCalculator.evaluate(item, currentOdometerKm = 800.0, nowMillis = now)
+        assertEquals(ServiceUrgency.NONE, status.urgency)
+    }
+
+    @Test
+    fun `short interval is not DUE_SOON immediately on day 0`() {
+        val now = 1_700_000_000_000L
+        val item = ServiceItemEntity(
+            id = 5L,
+            name = "Air Filter",
+            intervalKm = 200,
+            intervalDays = 10,
+            lastServiceOdometerKm = 100.0,
+            lastServiceDateMillis = now
+        )
+        val status = ServiceStatusCalculator.evaluate(item, currentOdometerKm = 100.0, nowMillis = now)
+        assertEquals(ServiceUrgency.OK, status.urgency)
+    }
 }

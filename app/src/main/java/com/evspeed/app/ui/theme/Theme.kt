@@ -24,8 +24,10 @@ data class EvPalette(
     val textPrimary: Color,
     val textSecondary: Color,
     val accent: Color,
+    val accentText: Color,
     val onAccent: Color,
     val danger: Color,
+    val dangerText: Color,
     val onDanger: Color,
     val warning: Color,
     val success: Color
@@ -35,12 +37,14 @@ val DarkTeslaPalette = EvPalette(
     isDark = true,
     background = Color(0xFF171A20),
     surface = Color(0xFF22262E),
-    border = Color(0xFF2C313A),
+    border = Color(0xFF363C47),
     textPrimary = Color(0xFFFFFFFF),
     textSecondary = Color(0xFF9BA1AB),
     accent = Color(0xFF3E6AE1),
+    accentText = Color(0xFF7B9FF7),
     onAccent = Color(0xFFFFFFFF),
     danger = Color(0xFFD93025),
+    dangerText = Color(0xFFF87171),
     onDanger = Color(0xFFFFFFFF),
     warning = Color(0xFFF5A623),
     success = Color(0xFF22C55E)
@@ -50,12 +54,14 @@ val LightTeslaPalette = EvPalette(
     isDark = false,
     background = Color(0xFFFFFFFF),
     surface = Color(0xFFF4F4F4),
-    border = Color(0xFFEEEEEE),
+    border = Color(0xFFD5D9E0),
     textPrimary = Color(0xFF171A20),
     textSecondary = Color(0xFF5C5E62),
     accent = Color(0xFF3E6AE1),
+    accentText = Color(0xFF2850C2),
     onAccent = Color(0xFFFFFFFF),
     danger = Color(0xFFD93025),
+    dangerText = Color(0xFFB91C1C),
     onDanger = Color(0xFFFFFFFF),
     warning = Color(0xFFB45309),
     success = Color(0xFF15803D)
@@ -134,50 +140,43 @@ fun EvSpeedTheme(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 22.sp,
-                lineHeight = 28.sp,
-                color = palette.textPrimary
+                lineHeight = 28.sp
             ),
             titleMedium = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp,
-                lineHeight = 22.sp,
-                color = palette.textPrimary
+                lineHeight = 22.sp
             ),
             titleSmall = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = palette.textPrimary
+                lineHeight = 20.sp
             ),
             bodyMedium = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Normal,
                 fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = palette.textPrimary
+                lineHeight = 20.sp
             ),
             bodySmall = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = palette.textSecondary
+                lineHeight = 16.sp
             ),
             labelLarge = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = palette.textPrimary
+                lineHeight = 18.sp
             ),
             labelMedium = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = palette.textSecondary
+                lineHeight = 16.sp
             )
         )
     }

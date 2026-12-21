@@ -23,7 +23,8 @@ object GpxExporter {
     suspend fun exportAndShare(
         context: Context,
         trip: TripEntity,
-        bikeName: String
+        bikeName: String,
+        chooserTitle: String = "Export GPX"
     ) {
         val uri = withContext(Dispatchers.IO) {
             val points = RoutePointCodec.decode(trip.routeJson)
@@ -33,10 +34,10 @@ object GpxExporter {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/gpx+xml"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "EV Speed GPX: ${trip.startAddress} -> ${trip.endAddress}")
+            putExtra(Intent.EXTRA_SUBJECT, "EV Speed GPX: ${trip.startAddress} → ${trip.endAddress}")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(shareIntent, "Export GPX")
+        val chooser = Intent.createChooser(shareIntent, chooserTitle)
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
@@ -59,7 +60,7 @@ object GpxExporter {
             )
         }
 
-        val trackName = escapeXml("${trip.startAddress} -> ${trip.endAddress} ($bikeName)")
+        val trackName = escapeXml("${trip.startAddress} → ${trip.endAddress} ($bikeName)")
         val createdIso = isoUtcFormatter.format(Instant.ofEpochMilli(trip.startedAtMillis))
 
         val sb = StringBuilder(effectivePoints.size * 96 + 256)

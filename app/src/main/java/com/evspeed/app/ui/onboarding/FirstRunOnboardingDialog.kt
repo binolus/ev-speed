@@ -391,7 +391,8 @@ fun FirstRunOnboardingDialog(
                             AppPreferences.setRiderPhotoPath(riderPhotoPath)
                             AppPreferences.setBatterySpec(v, ah)
                             AppPreferences.setAvgWhPerKm(whKm)
-                            if ((activeBike?.id ?: initSettings.activeBikeId) == 1L) {
+                            val targetBikeId = activeBike?.id ?: AppPreferences.settings.value.activeBikeId
+                            if (targetBikeId == AppPreferences.settings.value.activeBikeId) {
                                 AppPreferences.setBaseOdometerKm(storedBaseOdo)
                             }
                             AppPreferences.setOnboardingCompleted(true)

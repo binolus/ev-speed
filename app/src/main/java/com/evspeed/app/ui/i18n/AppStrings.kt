@@ -289,6 +289,46 @@ interface AppStrings {
     val totalServicesCountLabel: String
     val lastServicedPrefix: String
     val editServiceLogTitlePrefix: String
+    val evSavingsAllTimeTitle: String
+    val evMoreCostlyLabel: String
+    val allTimeDistanceLabel: String
+    val baselinePrefix: String
+    val estPrefix: String
+    val tripNotFoundTitle: String
+    val tripNotFoundBody: String
+    val exportGpxFailedPrefix: String
+    val exportCsvFailedPrefix: String
+    val dueNowLabel: String
+    val clearAction: String
+    val resetAction: String
+    val totalPrefix: String
+    val panelShortLabel: String
+    val invalidNumberError: String
+    val settingsSectionGeneral: String
+    val settingsSectionRiding: String
+    val settingsSectionData: String
+    val settingsSectionAbout: String
+    val lastBackupPrefix: String
+    val noBackupYetLabel: String
+    val restoringBackupStatus: String
+    val restoreConfirmReplaceAction: String
+    val offlineCachedHint: String
+    val englishNotesNotice: String
+    val retryAction: String
+    val notificationPermissionHint: String
+    val periodEmptyHint: String
+    val switchToAllTimeCta: String
+    val alreadyCalibratedHint: String
+    val calibrationEligibilityHint: String
+    val updateAvailableDotDesc: String
+    val backupExportFailedPrefix: String
+    val backupRestoreFailedPrefix: String
+    val backupInvalidFilePrefix: String
+    val downloadFailedPrefix: String
+    val deleteLogBody: String
+    val deleteChargeBody: String
+    val clearPinAction: String
+    val noIntervalStatus: String
 }
 
 object IndonesianStrings : AppStrings {
@@ -366,7 +406,7 @@ object IndonesianStrings : AppStrings {
     override val setOdoAction = "Atur Odo"
     override val scheduleTabPrefix = "Jadwal"
     override val historyTabPrefix = "Riwayat"
-    override val chargingTabPrefix = "Charging"
+    override val chargingTabPrefix = "Cas"
     override val emptyServiceTitle = "Belum ada komponen terpantau"
     override val emptyServiceBody = "Tambahkan komponen perawatan motor listrik untuk memantau jadwal servis berdasarkan kilometer GPS."
     override val addComponentAction = "Tambah Komponen"
@@ -570,6 +610,46 @@ object IndonesianStrings : AppStrings {
     override val totalServicesCountLabel = "Total Servis"
     override val lastServicedPrefix = "Terakhir:"
     override val editServiceLogTitlePrefix = "Edit Servis:"
+    override val evSavingsAllTimeTitle = "Hemat vs Bensin (Semua Waktu)"
+    override val evMoreCostlyLabel = "Lebih mahal dari bensin"
+    override val allTimeDistanceLabel = "Total Jarak"
+    override val baselinePrefix = "Acuan:"
+    override val estPrefix = "Est."
+    override val tripNotFoundTitle = "Rute tidak ditemukan"
+    override val tripNotFoundBody = "Data perjalanan ini mungkin sudah dihapus."
+    override val exportGpxFailedPrefix = "Gagal ekspor GPX:"
+    override val exportCsvFailedPrefix = "Gagal ekspor CSV:"
+    override val dueNowLabel = "Jatuh tempo"
+    override val clearAction = "Hapus Tanggal"
+    override val resetAction = "Reset"
+    override val totalPrefix = "Total"
+    override val panelShortLabel = "Panel"
+    override val invalidNumberError = "Masukkan angka yang valid"
+    override val settingsSectionGeneral = "UMUM"
+    override val settingsSectionRiding = "BERKENDARA & PERINGATAN"
+    override val settingsSectionData = "DATA & BACKUP"
+    override val settingsSectionAbout = "PEMBARUAN & TENTANG"
+    override val lastBackupPrefix = "Backup terakhir:"
+    override val noBackupYetLabel = "Belum pernah backup"
+    override val restoringBackupStatus = "Memulihkan data backup..."
+    override val restoreConfirmReplaceAction = "Timpa & Restore"
+    override val offlineCachedHint = "Mode offline (cache lokal)"
+    override val englishNotesNotice = "Catatan rilis online dari GitHub (Bahasa Inggris)"
+    override val retryAction = "Coba Lagi"
+    override val notificationPermissionHint = "Aktifkan izin notifikasi di sistem agar pengingat tampil."
+    override val periodEmptyHint = "Belum ada trip di bulan ini."
+    override val switchToAllTimeCta = "Lihat Semua Waktu"
+    override val alreadyCalibratedHint = "Trip ini sudah dikalibrasi ke baseline."
+    override val calibrationEligibilityHint = "Butuh jarak ≥ 1 km, selisih ≥ 1%, dan hasil 8–80 Wh/km."
+    override val updateAvailableDotDesc = "Ada pembaruan atau izin perlu dicek"
+    override val backupExportFailedPrefix = "Gagal ekspor backup:"
+    override val backupRestoreFailedPrefix = "Gagal restore backup:"
+    override val backupInvalidFilePrefix = "File backup tidak valid:"
+    override val downloadFailedPrefix = "Gagal mengunduh:"
+    override val deleteLogBody = "Catatan riwayat servis ini akan dihapus permanen dan jadwal induk akan disinkronkan ulang."
+    override val deleteChargeBody = "Catatan pengisian daya ini akan dihapus permanen."
+    override val clearPinAction = "Hapus Pin"
+    override val noIntervalStatus = "Tanpa Jadwal"
 }
 
 object EnglishStrings : AppStrings {
@@ -647,7 +727,7 @@ object EnglishStrings : AppStrings {
     override val setOdoAction = "Set Odo"
     override val scheduleTabPrefix = "Schedule"
     override val historyTabPrefix = "Logs"
-    override val chargingTabPrefix = "Charging"
+    override val chargingTabPrefix = "Cas"
     override val emptyServiceTitle = "No maintenance items yet"
     override val emptyServiceBody = "Add electric motorcycle components to track service intervals automatically using GPS kilometers."
     override val addComponentAction = "Add Component"
@@ -851,6 +931,46 @@ object EnglishStrings : AppStrings {
     override val totalServicesCountLabel = "Services Logged"
     override val lastServicedPrefix = "Last:"
     override val editServiceLogTitlePrefix = "Edit Service:"
+    override val evSavingsAllTimeTitle = "EV Savings vs Petrol (All Time)"
+    override val evMoreCostlyLabel = "More costly than petrol"
+    override val allTimeDistanceLabel = "Total Distance"
+    override val baselinePrefix = "Baseline:"
+    override val estPrefix = "Est."
+    override val tripNotFoundTitle = "Route not found"
+    override val tripNotFoundBody = "This ride record may have been deleted."
+    override val exportGpxFailedPrefix = "Failed to export GPX:"
+    override val exportCsvFailedPrefix = "Failed to export CSV:"
+    override val dueNowLabel = "Due now"
+    override val clearAction = "Clear Date"
+    override val resetAction = "Reset"
+    override val totalPrefix = "Total"
+    override val panelShortLabel = "Panel"
+    override val invalidNumberError = "Enter a valid number"
+    override val settingsSectionGeneral = "GENERAL"
+    override val settingsSectionRiding = "RIDING & ALERTS"
+    override val settingsSectionData = "DATA & BACKUP"
+    override val settingsSectionAbout = "UPDATES & ABOUT"
+    override val lastBackupPrefix = "Last backup:"
+    override val noBackupYetLabel = "No backup yet"
+    override val restoringBackupStatus = "Restoring backup data..."
+    override val restoreConfirmReplaceAction = "Replace & Restore"
+    override val offlineCachedHint = "Offline mode (local cache)"
+    override val englishNotesNotice = "Online release notes from GitHub"
+    override val retryAction = "Retry"
+    override val notificationPermissionHint = "Enable system notification permission so reminders can appear."
+    override val periodEmptyHint = "No trips recorded this month."
+    override val switchToAllTimeCta = "View All Time"
+    override val alreadyCalibratedHint = "This trip has already been calibrated into the baseline."
+    override val calibrationEligibilityHint = "Requires ≥ 1 km, ≥ 1% drop, and 8–80 Wh/km result."
+    override val updateAvailableDotDesc = "Update available or permission needed"
+    override val backupExportFailedPrefix = "Export failed:"
+    override val backupRestoreFailedPrefix = "Restore failed:"
+    override val backupInvalidFilePrefix = "Invalid backup file:"
+    override val downloadFailedPrefix = "Download failed:"
+    override val deleteLogBody = "This service history record will be permanently deleted and the parent schedule will be synced."
+    override val deleteChargeBody = "This charging log will be permanently deleted."
+    override val clearPinAction = "Clear Pin"
+    override val noIntervalStatus = "No Schedule"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings {

@@ -69,6 +69,7 @@ object BackupManager {
                 showCockpitBattery = settings.showCockpitBattery,
                 showCockpitRange = settings.showCockpitRange,
                 showCockpitAvgEfficiency = settings.showCockpitAvgEfficiency,
+                riderSimExpiryMillis = settings.riderSimExpiryMillis,
                 bikes = bikes,
                 trips = trips,
                 serviceItems = items,
@@ -236,6 +237,8 @@ object BackupManager {
             AppPreferences.setShowCockpitBattery(payload.showCockpitBattery)
             AppPreferences.setShowCockpitRange(payload.showCockpitRange)
             AppPreferences.setShowCockpitAvgEfficiency(payload.showCockpitAvgEfficiency)
+            val fallbackSim = payload.riderSimExpiryMillis ?: effectiveBikes.firstNotNullOfOrNull { it.simExpiryMillis }
+            AppPreferences.setRiderSimExpiryMillis(fallbackSim)
             AppPreferences.setOnboardingCompleted(true)
             AppPreferences.markBikeSettingsMigrated()
             AppPreferences.markEvItemsSeeded()

@@ -1,5 +1,6 @@
 package com.evspeed.app.ui.service
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -36,9 +40,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,10 +54,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
@@ -74,7 +84,9 @@ import com.evspeed.app.widget.EvSpeedWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -133,8 +145,34 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     var logToDelete by remember { mutableStateOf<ServiceLogEntity?>(null) }
     var chargeToEdit by remember { mutableStateOf<ChargingLogEntity?>(null) }
     var chargeToDelete by remember { mutableStateOf<ChargingLogEntity?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
 
-    val evaluatedItems = remember(items, currentOdoKm) {
+    LaunchedEffect(activeBikeId) {
+        showAddDialog = false
+        showAddChargeDialog = false
+        showBaseOdoDialog = false
+        itemToEdit = null
+        itemToLog = null
+        itemToDelete = null
+        logToEdit = null
+        logToDelete = null
+        chargeToEdit = null
+        chargeToDelete = null
+    }
+
+    var todayEpochDay by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                todayEpochDay = LocalDate.now().toEpochDay()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val evaluatedItems = remember(items, currentOdoKm, todayEpochDay) {
         val now = System.currentTimeMillis()
         items.map { it to ServiceStatusCalculator.evaluate(it, currentOdoKm, now) }
             .sortedWith(
@@ -147,7 +185,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .background(palette.background)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -164,32 +202,41 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                     Text(
                         text = activeBike!!.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent,
+                        color = palette.accentText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            OutlinedButton(
-                onClick = {
-                    if (selectedTab == 2) showAddChargeDialog = true else showAddDialog = true
-                },
-                shape = RoundedCornerShape(4.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.height(40.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = palette.accent
-                )
-                Text(
-                    text = if (selectedTab == 2) " ${strings.logChargeShort}" else " ${strings.addComponentShort}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accent
-                )
+            if (selectedTab != 1) {
+                OutlinedButton(
+                    onClick = {
+                        if (selectedTab == 2) showAddChargeDialog = true else showAddDialog = true
+                    },
+                    shape = RoundedCornerShape(4.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.accentText
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (selectedTab == 2) strings.logChargeShort else strings.addComponentShort,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accentText
+                    )
+                }
             }
+        }
+
+        exportError?.let { err ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(text = err, style = MaterialTheme.typography.bodySmall, color = palette.dangerText)
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -197,6 +244,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -213,18 +261,21 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         color = palette.textSecondary
                     )
                     Text(
-                        text = "${Formatters.formatOdometerKm(currentOdoKm)} km",
+                        text = "${Formatters.formatOdometerKm(currentOdoKm, settings.language)} km",
                         style = TabularMetricStyle.copy(fontSize = 24.sp),
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                        text = "GPS ${Formatters.formatOdometerKm(gpsKm, settings.language)} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
                 }
-                TextButton(onClick = { showBaseOdoDialog = true }) {
-                    Text(strings.setOdoAction, color = palette.accent)
+                TextButton(
+                    onClick = { showBaseOdoDialog = true },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Text(strings.setOdoAction, color = palette.accentText)
                 }
             }
         }
@@ -271,11 +322,51 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         onAction = { showAddDialog = true }
                     )
                 } else {
+                    val overdueCount = evaluatedItems.count { it.second.urgency == ServiceUrgency.OVERDUE }
+                    val soonCount = evaluatedItems.count { it.second.urgency == ServiceUrgency.DUE_SOON }
+                    val okCount = evaluatedItems.count { it.second.urgency == ServiceUrgency.OK }
+
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
+                        item(key = "schedule_urgency_strip") {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = palette.surface,
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "$overdueCount ${strings.statusOverdue}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = if (overdueCount > 0) palette.dangerText else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "$soonCount ${strings.statusDueSoon}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = if (soonCount > 0) palette.warning else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "$okCount ${strings.statusOk}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = palette.accentText,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
                         items(evaluatedItems, key = { it.first.id }) { (item, status) ->
                             val displayName = DefaultServiceLocalization.localizeName(item.name, settings.language)
                             val displayNotes = DefaultServiceLocalization.localizeNotes(item.notes, settings.language)
@@ -305,13 +396,14 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
                         item(key = "service_cost_summary") {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
                                 color = palette.surface,
+                                border = BorderStroke(1.dp, palette.border),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp)
@@ -331,7 +423,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                                         Text(
                                             text = "${logs.size}x",
                                             style = TabularMetricStyle.copy(fontSize = 18.sp),
-                                            color = palette.accent
+                                            color = palette.accentText
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -341,7 +433,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                                             color = palette.textSecondary
                                         )
                                         Text(
-                                            text = Formatters.formatRupiah(totalServiceCost),
+                                            text = Formatters.formatRupiah(totalServiceCost, settings.language),
                                             style = TabularMetricStyle.copy(fontSize = 18.sp),
                                             color = palette.textPrimary
                                         )
@@ -352,44 +444,53 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
                         items(logs, key = { it.id }) { log ->
                             val displayName = DefaultServiceLocalization.localizeName(log.itemName, settings.language)
-                            ServiceLogRow(
-                                displayName = displayName,
-                                log = log,
-                                language = settings.language,
-                                onEdit = { logToEdit = log },
-                                onDelete = { logToDelete = log }
-                            )
-                            HorizontalDivider(color = palette.border, thickness = 1.dp)
+                            Column {
+                                ServiceLogRow(
+                                    displayName = displayName,
+                                    log = log,
+                                    language = settings.language,
+                                    onEdit = { logToEdit = log },
+                                    onDelete = { logToDelete = log }
+                                )
+                                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                            }
                         }
                         item(key = "export_service_csv") {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             OutlinedButton(
                                 onClick = {
+                                    exportError = null
                                     scope.launch {
-                                        val csv = CsvExporter.buildServiceLogsCsv(
-                                            logs = logs,
-                                            bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap()
-                                        )
-                                        CsvExporter.exportAndShare(
-                                            context = context,
-                                            fileName = "evspeed_service_logs.csv",
-                                            csvContent = csv,
-                                            chooserTitle = strings.exportCsvCta
-                                        )
+                                        try {
+                                            val csv = CsvExporter.buildServiceLogsCsv(
+                                                logs = logs,
+                                                bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap(),
+                                                nameMapper = { raw -> DefaultServiceLocalization.localizeName(raw, settings.language) }
+                                            )
+                                            CsvExporter.exportAndShare(
+                                                context = context,
+                                                fileName = "evspeed_service_logs.csv",
+                                                csvContent = csv,
+                                                chooserTitle = strings.exportCsvCta
+                                            )
+                                        } catch (e: Exception) {
+                                            exportError = "${strings.exportCsvFailedPrefix} ${e.message ?: "error"}"
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text(strings.exportCsvCta, color = palette.textPrimary)
+                                Text(strings.exportCsvCta)
                             }
                         }
                     }
                 }
             }
             else -> {
-                val totalKwh = remember(chargingLogs) { chargingLogs.sumOf { it.energyKwh } }
-                val totalCost = remember(chargingLogs) { chargingLogs.sumOf { it.costIdr } }
+                val totalKwh = remember(chargingLogs) { chargingLogs.sumOf { if (it.energyKwh.isFinite() && it.energyKwh >= 0.0) it.energyKwh else 0.0 } }
+                val totalCost = remember(chargingLogs) { chargingLogs.sumOf { it.costIdr.coerceAtLeast(0L) } }
 
                 if (chargingLogs.isEmpty()) {
                     EmptyServiceBlock(
@@ -401,16 +502,17 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
                         item(key = "charging_summary") {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
                                 color = palette.surface,
+                                border = BorderStroke(1.dp, palette.border),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 6.dp)
+                                    .padding(bottom = 8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -425,9 +527,9 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                                             color = palette.textSecondary
                                         )
                                         Text(
-                                            text = String.format(Locale.US, "%.2f kWh", totalKwh),
+                                            text = "${Formatters.formatDecimal(totalKwh, 2, settings.language)} kWh",
                                             style = TabularMetricStyle.copy(fontSize = 18.sp),
-                                            color = palette.accent
+                                            color = palette.accentText
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -437,7 +539,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                                             color = palette.textSecondary
                                         )
                                         Text(
-                                            text = Formatters.formatRupiah(totalCost),
+                                            text = Formatters.formatRupiah(totalCost, settings.language),
                                             style = TabularMetricStyle.copy(fontSize = 18.sp),
                                             color = palette.textPrimary
                                         )
@@ -447,35 +549,43 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         }
 
                         items(chargingLogs, key = { it.id }) { charge ->
-                            ChargingLogRow(
-                                charge = charge,
-                                language = settings.language,
-                                onEdit = { chargeToEdit = charge },
-                                onDelete = { chargeToDelete = charge }
-                            )
-                            HorizontalDivider(color = palette.border, thickness = 1.dp)
+                            Column {
+                                ChargingLogRow(
+                                    charge = charge,
+                                    language = settings.language,
+                                    onEdit = { chargeToEdit = charge },
+                                    onDelete = { chargeToDelete = charge }
+                                )
+                                HorizontalDivider(color = palette.border, thickness = 1.dp)
+                            }
                         }
                         item(key = "export_charging_csv") {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             OutlinedButton(
                                 onClick = {
+                                    exportError = null
                                     scope.launch {
-                                        val csv = CsvExporter.buildChargingLogsCsv(
-                                            logs = chargingLogs,
-                                            bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap()
-                                        )
-                                        CsvExporter.exportAndShare(
-                                            context = context,
-                                            fileName = "evspeed_charging_logs.csv",
-                                            csvContent = csv,
-                                            chooserTitle = strings.exportCsvCta
-                                        )
+                                        try {
+                                            val csv = CsvExporter.buildChargingLogsCsv(
+                                                logs = chargingLogs,
+                                                bikesById = activeBike?.let { mapOf(it.id to it) } ?: emptyMap()
+                                            )
+                                            CsvExporter.exportAndShare(
+                                                context = context,
+                                                fileName = "evspeed_charging_logs.csv",
+                                                csvContent = csv,
+                                                chooserTitle = strings.exportCsvCta
+                                            )
+                                        } catch (e: Exception) {
+                                            exportError = "${strings.exportCsvFailedPrefix} ${e.message ?: "error"}"
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text(strings.exportCsvCta, color = palette.textPrimary)
+                                Text(strings.exportCsvCta)
                             }
                         }
                     }
@@ -491,12 +601,15 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             onDismiss = { showBaseOdoDialog = false },
             onSave = { newBaseKm ->
                 showBaseOdoDialog = false
-                AppPreferences.setBaseOdometerKm(newBaseKm)
-                activeBike?.let { bike ->
-                    scope.launch(Dispatchers.IO) {
-                        bikeDao.updateBike(bike.copy(baseOdometerKm = newBaseKm))
-                        EvSpeedWidgetProvider.requestUpdate(context)
+                if (activeBikeId == AppPreferences.settings.value.activeBikeId) {
+                    AppPreferences.setBaseOdometerKm(newBaseKm)
+                }
+                scope.launch(Dispatchers.IO) {
+                    val freshBike = bikeDao.getBikeByIdOnce(activeBikeId) ?: activeBike
+                    if (freshBike != null) {
+                        bikeDao.updateBike(freshBike.copy(baseOdometerKm = newBaseKm))
                     }
+                    EvSpeedWidgetProvider.requestUpdate(context)
                 }
             }
         )
@@ -504,11 +617,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
 
     if (showAddDialog) {
         ServiceItemEditorDialog(
+            dialogKey = "add_${activeBikeId}",
             title = strings.addComponentTitle,
             initialName = "",
             initialIntervalKm = "5000",
             initialIntervalDays = "180",
-            initialLastOdometerKm = Formatters.formatOdometerKm(currentOdoKm),
+            initialLastOdometerKm = Formatters.formatDecimalInput(currentOdoKm),
             initialNotes = "",
             onDismiss = { showAddDialog = false },
             onSave = { name, intervalKm, intervalDays, lastOdoKm, notes ->
@@ -531,7 +645,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     if (showAddChargeDialog) {
-        val currentTracking = TrackingRepository.uiState.value
+        val currentTracking by TrackingRepository.uiState.collectAsStateWithLifecycle()
         AddChargeDialog(
             capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
@@ -542,11 +656,13 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
-                AppPreferences.setLastSocPct(endSoc)
-                AppPreferences.setElectricityTariffIdr(tariff)
+                if (activeBikeId == AppPreferences.settings.value.activeBikeId) {
+                    AppPreferences.setLastSocPct(endSoc)
+                }
                 scope.launch(Dispatchers.IO) {
-                    activeBike?.let { bike ->
-                        bikeDao.updateBike(bike.copy(lastSocPct = endSoc))
+                    val freshBike = bikeDao.getBikeByIdOnce(activeBikeId) ?: activeBike
+                    if (freshBike != null) {
+                        bikeDao.updateBike(freshBike.copy(lastSocPct = endSoc))
                     }
                     chargingDao.insertLog(
                         ChargingLogEntity(
@@ -572,7 +688,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     chargeToEdit?.let { editing ->
-        val currentTracking = TrackingRepository.uiState.value
+        val currentTracking by TrackingRepository.uiState.collectAsStateWithLifecycle()
         AddChargeDialog(
             capacityWh = batteryCapWh,
             defaultTariffIdr = settings.electricityTariffIdr,
@@ -584,7 +700,6 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 chargeToEdit = null
                 val costIdr = EvRangeMath.calculateChargeCostIdr(energyKwh, tariff)
-                AppPreferences.setElectricityTariffIdr(tariff)
                 scope.launch(Dispatchers.IO) {
                     chargingDao.insertLog(
                         editing.copy(
@@ -610,11 +725,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
         val initName = DefaultServiceLocalization.localizeName(editing.name, settings.language)
         val initNotes = DefaultServiceLocalization.localizeNotes(editing.notes, settings.language)
         ServiceItemEditorDialog(
+            dialogKey = "edit_${editing.id}",
             title = strings.editComponentTitle,
             initialName = initName,
             initialIntervalKm = editing.intervalKm?.toString().orEmpty(),
             initialIntervalDays = editing.intervalDays?.toString().orEmpty(),
-            initialLastOdometerKm = Formatters.formatOdometerKm(editing.lastServiceOdometerKm),
+            initialLastOdometerKm = Formatters.formatDecimalInput(editing.lastServiceOdometerKm),
             initialNotes = initNotes,
             onDismiss = { itemToEdit = null },
             onSave = { name, intervalKm, intervalDays, lastOdoKm, notes ->
@@ -637,6 +753,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     itemToLog?.let { target ->
         val displayName = DefaultServiceLocalization.localizeName(target.name, settings.language)
         LogServiceDialog(
+            dialogKey = "log_${target.id}",
             displayName = displayName,
             suggestedOdometerKm = currentOdoKm,
             onDismiss = { itemToLog = null },
@@ -652,11 +769,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             odometerKm = odoKm,
                             costIdr = costIdr,
                             notes = notes,
-                            bikeId = activeBikeId
+                            bikeId = target.bikeId
                         )
                     )
+                    val freshItem = serviceDao.getItemByIdOnce(target.id) ?: target
                     serviceDao.updateItem(
-                        target.copy(
+                        freshItem.copy(
                             lastServiceOdometerKm = odoKm,
                             lastServiceDateMillis = now
                         )
@@ -669,6 +787,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     logToEdit?.let { editing ->
         val displayName = DefaultServiceLocalization.localizeName(editing.itemName, settings.language)
         LogServiceDialog(
+            dialogKey = "edit_log_${editing.id}",
             displayName = displayName,
             suggestedOdometerKm = editing.odometerKm,
             initialCostIdr = editing.costIdr,
@@ -685,6 +804,18 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             notes = notes
                         )
                     )
+                    if (editing.serviceItemId > 0L) {
+                        val parent = serviceDao.getItemByIdOnce(editing.serviceItemId)
+                        val latestLog = serviceDao.getLogsByItemOnce(editing.serviceItemId).firstOrNull()
+                        if (parent != null && latestLog != null) {
+                            serviceDao.updateItem(
+                                parent.copy(
+                                    lastServiceOdometerKm = latestLog.odometerKm,
+                                    lastServiceDateMillis = latestLog.serviceDateMillis
+                                )
+                            )
+                        }
+                    }
                 }
             }
         )
@@ -709,12 +840,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 ) {
-                    Text(strings.deleteAction, color = palette.danger)
+                    Text(strings.deleteAction, color = palette.dangerText)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemToDelete = null }) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
+                    Text(strings.cancelAction)
                 }
             }
         )
@@ -729,22 +860,36 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text(strings.deleteLogTitle) },
-            text = { Text("$displayName (${Formatters.formatDateOnly(target.serviceDateMillis, settings.language)})") },
+            text = {
+                Text("$displayName (${Formatters.formatDateOnly(target.serviceDateMillis, settings.language)})\n\n${strings.deleteLogBody}")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         logToDelete = null
                         scope.launch(Dispatchers.IO) {
                             serviceDao.deleteLogById(target.id)
+                            if (target.serviceItemId > 0L) {
+                                val parent = serviceDao.getItemByIdOnce(target.serviceItemId)
+                                val latestLog = serviceDao.getLogsByItemOnce(target.serviceItemId).firstOrNull()
+                                if (parent != null && latestLog != null) {
+                                    serviceDao.updateItem(
+                                        parent.copy(
+                                            lastServiceOdometerKm = latestLog.odometerKm,
+                                            lastServiceDateMillis = latestLog.serviceDateMillis
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 ) {
-                    Text(strings.deleteAction, color = palette.danger)
+                    Text(strings.deleteAction, color = palette.dangerText)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { logToDelete = null }) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
+                    Text(strings.cancelAction)
                 }
             }
         )
@@ -758,7 +903,9 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text(strings.deleteChargeTitle) },
-            text = { Text("${target.startSocPct}% -> ${target.endSocPct}% (${Formatters.formatDateOnly(target.chargedAtMillis, settings.language)})") },
+            text = {
+                Text("${target.startSocPct}% → ${target.endSocPct}% (${Formatters.formatDateOnly(target.chargedAtMillis, settings.language)})\n\n${strings.deleteChargeBody}")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -768,12 +915,12 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 ) {
-                    Text(strings.deleteAction, color = palette.danger)
+                    Text(strings.deleteAction, color = palette.dangerText)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { chargeToDelete = null }) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
+                    Text(strings.cancelAction)
                 }
             }
         )
@@ -797,7 +944,7 @@ private fun SegmentTabButton(
         ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-        modifier = modifier.height(40.dp)
+        modifier = modifier.heightIn(min = 44.dp)
     ) {
         Text(
             text = title,
@@ -821,20 +968,30 @@ private fun ServiceItemRow(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val isEnglish = language == AppLanguage.EN
     val statusColor = when (status.urgency) {
+        ServiceUrgency.OVERDUE -> palette.dangerText
+        ServiceUrgency.DUE_SOON -> palette.warning
+        ServiceUrgency.OK -> palette.accentText
+        ServiceUrgency.NONE -> palette.textSecondary
+    }
+    val barColor = when (status.urgency) {
         ServiceUrgency.OVERDUE -> palette.danger
         ServiceUrgency.DUE_SOON -> palette.warning
         ServiceUrgency.OK -> palette.accent
+        ServiceUrgency.NONE -> palette.border
     }
     val statusLabel = when (status.urgency) {
         ServiceUrgency.OVERDUE -> strings.statusOverdue
         ServiceUrgency.DUE_SOON -> strings.statusDueSoon
         ServiceUrgency.OK -> strings.statusOk
+        ServiceUrgency.NONE -> strings.noIntervalStatus
     }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
@@ -845,8 +1002,8 @@ private fun ServiceItemRow(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -869,52 +1026,70 @@ private fun ServiceItemRow(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.background)
-            ) {
+            if (status.urgency != ServiceUrgency.NONE) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(status.progressFraction)
+                        .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(statusColor)
+                        .background(palette.border)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(status.progressFraction)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(barColor)
+                    )
+                }
+            }
+
+            val kmText = status.remainingKm?.let { rem ->
+                val absRounded = abs(rem).roundToInt()
+                when {
+                    rem <= 0.0 && absRounded == 0 -> strings.dueNowLabel
+                    rem <= 0.0 -> "${strings.overdueByKmPrefix} $absRounded km"
+                    isEnglish -> "$absRounded km left"
+                    else -> "${strings.remainingKmPrefix} $absRounded km"
+                }
+            }
+            val dayText = status.remainingDays?.let { rem ->
+                val absDays = abs(rem)
+                val unit = if (isEnglish && absDays == 1L) "day" else strings.daysUnit
+                when {
+                    rem <= 0L && absDays == 0L -> strings.dueNowLabel
+                    rem <= 0L -> "${strings.overdueByDaysPrefix} $absDays $unit"
+                    isEnglish -> "$absDays $unit left"
+                    else -> "${strings.remainingDaysPrefix} $absDays $unit"
+                }
+            }
+            val summary = listOfNotNull(kmText, dayText).distinct().joinToString(" · ")
+            Text(
+                text = summary.ifEmpty { strings.noIntervalLabel },
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = palette.textSecondary
+            )
+
+            if (item.lastServiceDateMillis > 0L) {
+                Text(
+                    text = "${strings.lastServicedPrefix} ${Formatters.formatDateOnly(item.lastServiceDateMillis, language)} · ${Formatters.formatOdometerKm(item.lastServiceOdometerKm, language)} km",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary
                 )
             }
+
+            HorizontalDivider(color = palette.border, thickness = 1.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val kmText = status.remainingKm?.let { rem ->
-                    if (rem <= 0.0) {
-                        "${strings.overdueByKmPrefix} ${(-rem).roundToInt()} km"
-                    } else {
-                        "${strings.remainingKmPrefix} ${rem.roundToInt()} km"
-                    }
-                }
-                val dayText = status.remainingDays?.let { rem ->
-                    if (rem <= 0L) {
-                        "${strings.overdueByDaysPrefix} ${-rem} ${strings.daysUnit}"
-                    } else {
-                        "${strings.remainingDaysPrefix} $rem ${strings.daysUnit}"
-                    }
-                }
-                val summary = listOfNotNull(kmText, dayText).joinToString(" · ")
-
-                Text(
-                    text = summary.ifEmpty { strings.noIntervalLabel },
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.textSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "${strings.editComponentAction} $displayName",
@@ -922,7 +1097,7 @@ private fun ServiceItemRow(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "${strings.deleteAction} $displayName",
@@ -930,18 +1105,13 @@ private fun ServiceItemRow(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    TextButton(onClick = onLogService) {
-                        Text(strings.logServiceAction, color = palette.accent)
-                    }
                 }
-            }
-
-            if (item.lastServiceDateMillis > 0L) {
-                Text(
-                    text = "${strings.lastServicedPrefix} ${Formatters.formatDateOnly(item.lastServiceDateMillis, language)} · ${Formatters.formatOdometerKm(item.lastServiceOdometerKm)} km",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = palette.textSecondary
-                )
+                TextButton(
+                    onClick = onLogService,
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Text(strings.logServiceAction, color = palette.accentText)
+                }
             }
         }
     }
@@ -957,11 +1127,13 @@ private fun ServiceLogRow(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val dateStr = Formatters.formatDateOnly(log.serviceDateMillis, language)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onEdit)
             .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -974,13 +1146,13 @@ private fun ServiceLogRow(
                 color = palette.textPrimary
             )
             Text(
-                text = "${Formatters.formatDateOnly(log.serviceDateMillis, language)} · Odo ${Formatters.formatOdometerKm(log.odometerKm)} km",
+                text = "$dateStr · Odo ${Formatters.formatOdometerKm(log.odometerKm, language)} km",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
             if (log.costIdr > 0L || log.notes.isNotBlank()) {
                 val details = buildList {
-                    if (log.costIdr > 0L) add(Formatters.formatRupiah(log.costIdr))
+                    if (log.costIdr > 0L) add(Formatters.formatRupiah(log.costIdr, language))
                     if (log.notes.isNotBlank()) add(log.notes)
                 }.joinToString(" · ")
                 Text(
@@ -990,19 +1162,22 @@ private fun ServiceLogRow(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.Edit,
-                    contentDescription = "${strings.editServiceLogTitlePrefix} $displayName",
+                    contentDescription = "${strings.editServiceLogTitlePrefix} $displayName ($dateStr)",
                     tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = strings.deleteAction,
+                    contentDescription = "${strings.deleteAction} $displayName ($dateStr)",
                     tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1020,11 +1195,13 @@ private fun ChargingLogRow(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val dateStr = Formatters.formatDateTime(charge.chargedAtMillis, language)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onEdit)
             .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -1032,24 +1209,27 @@ private fun ChargingLogRow(
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
-                text = "${charge.startSocPct}% -> ${charge.endSocPct}% (${String.format(Locale.US, "%.2f kWh", charge.energyKwh)})",
+                text = "${charge.startSocPct}% → ${charge.endSocPct}% (${Formatters.formatDecimal(charge.energyKwh, 2, language)} kWh)",
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textPrimary
             )
             val durPart = if (charge.durationMinutes > 0) {
                 val powerPart = if (charge.energyKwh > 0.0) {
                     val avgKw = charge.energyKwh / (charge.durationMinutes / 60.0)
-                    if (avgKw >= 1.0) String.format(Locale.US, " (~%.2f kW)", avgKw)
-                    else " (~${(avgKw * 1000.0).roundToInt()} W)"
+                    when {
+                        !avgKw.isFinite() || avgKw < 0.05 || avgKw > 22.0 -> ""
+                        avgKw >= 1.0 -> " (~${Formatters.formatDecimal(avgKw, 2, language)} kW)"
+                        else -> " (~${(avgKw * 1000.0).roundToInt()} W)"
+                    }
                 } else {
                     ""
                 }
-                " · ${charge.durationMinutes}m$powerPart"
+                " · ${Formatters.formatDurationMinutes(charge.durationMinutes, language)}$powerPart"
             } else {
                 ""
             }
             Text(
-                text = "${Formatters.formatDateTime(charge.chargedAtMillis, language)}$durPart · ${Formatters.formatRupiah(charge.costIdr)}",
+                text = "$dateStr$durPart · ${Formatters.formatRupiah(charge.costIdr, language)}",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
@@ -1063,7 +1243,7 @@ private fun ChargingLogRow(
                 Text(
                     text = "${strings.gpsPinnedPrefix} $pinLine",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.accent
+                    color = palette.accentText
                 )
             }
             if (charge.notes.isNotBlank()) {
@@ -1074,19 +1254,22 @@ private fun ChargingLogRow(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.Edit,
-                    contentDescription = strings.editChargeTitle,
+                    contentDescription = "${strings.editChargeTitle} ($dateStr)",
                     tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = strings.deleteAction,
+                    contentDescription = "${strings.deleteAction} ${charge.startSocPct}% → ${charge.endSocPct}% ($dateStr)",
                     tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1140,9 +1323,12 @@ fun BaseOdometerDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var input by remember(currentTotalKm) {
-        mutableStateOf(Formatters.formatOdometerKm(currentTotalKm))
+    var input by remember {
+        mutableStateOf(Formatters.formatDecimalInput(currentTotalKm))
     }
+    val parsedTotal = Formatters.parseFlexibleDouble(input)
+    val isInvalid = input.isBlank() || parsedTotal == null
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(4.dp),
@@ -1161,29 +1347,31 @@ fun BaseOdometerDialog(
                     value = input,
                     onValueChange = { input = it },
                     label = { Text(strings.baseOdoField) },
+                    isError = isInvalid,
+                    supportingText = if (isInvalid) ({ Text(strings.invalidNumberError) }) else null,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             TextButton(
+                enabled = !isInvalid,
                 onClick = {
-                    val parsedTotal = input.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
-                        ?: currentTotalKm.coerceAtLeast(0.0)
                     val computedBase = EvRangeMath.computeBaseOdometerFromTotal(
-                        enteredTotalKm = parsedTotal,
+                        enteredTotalKm = parsedTotal!!,
                         recordedGpsKm = recordedGpsKm
                     )
                     onSave(computedBase)
                 }
             ) {
-                Text(strings.saveAction, color = palette.accent)
+                Text(strings.saveAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )
@@ -1191,6 +1379,7 @@ fun BaseOdometerDialog(
 
 @Composable
 private fun ServiceItemEditorDialog(
+    dialogKey: String,
     title: String,
     initialName: String,
     initialIntervalKm: String,
@@ -1202,11 +1391,17 @@ private fun ServiceItemEditorDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var name by remember { mutableStateOf(initialName) }
-    var intervalKmText by remember { mutableStateOf(initialIntervalKm) }
-    var intervalDaysText by remember { mutableStateOf(initialIntervalDays) }
-    var lastOdoText by remember { mutableStateOf(initialLastOdometerKm) }
-    var notes by remember { mutableStateOf(initialNotes) }
+    var name by remember(dialogKey) { mutableStateOf(initialName) }
+    var intervalKmText by remember(dialogKey) { mutableStateOf(initialIntervalKm) }
+    var intervalDaysText by remember(dialogKey) { mutableStateOf(initialIntervalDays) }
+    var lastOdoText by remember(dialogKey) { mutableStateOf(initialLastOdometerKm) }
+    var notes by remember(dialogKey) { mutableStateOf(initialNotes) }
+
+    val parsedLastOdo = Formatters.parseFlexibleDouble(lastOdoText)
+    val lastOdoInvalid = lastOdoText.isNotBlank() && parsedLastOdo == null
+    val kmInvalid = intervalKmText.isNotBlank() && (intervalKmText.toIntOrNull() ?: -1) <= 0
+    val daysInvalid = intervalDaysText.isNotBlank() && (intervalDaysText.toIntOrNull() ?: -1) <= 0
+    val canSave = name.trim().isNotEmpty() && !lastOdoInvalid && !kmInvalid && !daysInvalid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1225,53 +1420,64 @@ private fun ServiceItemEditorDialog(
                     onValueChange = { name = it },
                     label = { Text(strings.componentNameLabel) },
                     placeholder = { Text(strings.componentNameHint) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = intervalKmText,
-                    onValueChange = { intervalKmText = it },
+                    onValueChange = { intervalKmText = it.filter { ch -> ch.isDigit() }.take(7) },
                     label = { Text(strings.intervalKmLabel) },
+                    isError = kmInvalid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = intervalDaysText,
-                    onValueChange = { intervalDaysText = it },
+                    onValueChange = { intervalDaysText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(strings.intervalDaysLabel) },
+                    isError = daysInvalid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = lastOdoText,
                     onValueChange = { lastOdoText = it },
                     label = { Text(strings.lastServiceOdoLabel) },
+                    isError = lastOdoInvalid,
+                    supportingText = if (lastOdoInvalid) ({ Text(strings.invalidNumberError) }) else null,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text(strings.notesOptionalLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.trim().isNotEmpty(),
+                enabled = canSave,
                 onClick = {
                     val kmInt = intervalKmText.toIntOrNull()?.takeIf { it > 0 }
                     val daysInt = intervalDaysText.toIntOrNull()?.takeIf { it > 0 }
-                    val lastOdo = lastOdoText.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val lastOdo = parsedLastOdo ?: 0.0
                     onSave(name.trim(), kmInt, daysInt, lastOdo, notes.trim())
                 }
             ) {
-                Text(strings.saveAction, color = palette.accent)
+                Text(strings.saveAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )
@@ -1279,6 +1485,7 @@ private fun ServiceItemEditorDialog(
 
 @Composable
 private fun LogServiceDialog(
+    dialogKey: String,
     displayName: String,
     suggestedOdometerKm: Double,
     initialCostIdr: Long = 0L,
@@ -1289,13 +1496,16 @@ private fun LogServiceDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var odoInput by remember(suggestedOdometerKm) {
-        mutableStateOf(Formatters.formatOdometerKm(suggestedOdometerKm))
+    var odoInput by remember(dialogKey) {
+        mutableStateOf(Formatters.formatDecimalInput(suggestedOdometerKm))
     }
-    var costInput by remember(initialCostIdr) {
+    var costInput by remember(dialogKey) {
         mutableStateOf(if (initialCostIdr > 0L) initialCostIdr.toString() else "")
     }
-    var notesInput by remember(initialNotes) { mutableStateOf(initialNotes) }
+    var notesInput by remember(dialogKey) { mutableStateOf(initialNotes) }
+
+    val parsedOdo = Formatters.parseFlexibleDouble(odoInput)
+    val odoInvalid = odoInput.isNotBlank() && parsedOdo == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1318,39 +1528,45 @@ private fun LogServiceDialog(
                     value = odoInput,
                     onValueChange = { odoInput = it },
                     label = { Text(strings.serviceOdoLabel) },
+                    isError = odoInvalid,
+                    supportingText = if (odoInvalid) ({ Text(strings.invalidNumberError) }) else null,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = costInput,
-                    onValueChange = { costInput = it },
+                    onValueChange = { costInput = it.filter { ch -> ch.isDigit() }.take(12) },
                     label = { Text(strings.costOptionalLabel) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notesInput,
                     onValueChange = { notesInput = it },
                     label = { Text(strings.workshopNotesLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             TextButton(
+                enabled = !odoInvalid,
                 onClick = {
-                    val odo = odoInput.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
-                        ?: suggestedOdometerKm
-                    val cost = costInput.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                    val odo = parsedOdo ?: suggestedOdometerKm
+                    val cost = costInput.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                     onConfirm(odo, cost, notesInput.trim())
                 }
             ) {
-                Text(strings.saveServiceAction, color = palette.accent)
+                Text(if (isEditing) strings.saveAction else strings.saveServiceAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )
@@ -1379,30 +1595,46 @@ private fun AddChargeDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var startText by remember(initialLog) { mutableStateOf((initialLog?.startSocPct ?: 25).toString()) }
-    var endText by remember(initialLog) { mutableStateOf((initialLog?.endSocPct ?: 100).toString()) }
-    var isKwhManuallyEdited by remember(initialLog) { mutableStateOf(initialLog != null) }
-    var kwhText by remember(initialLog) {
+    val initialKey = initialLog?.id ?: -1L
+    var startText by remember(initialKey) { mutableStateOf((initialLog?.startSocPct ?: 25).toString()) }
+    var endText by remember(initialKey) { mutableStateOf((initialLog?.endSocPct ?: 100).toString()) }
+    var isKwhManuallyEdited by remember(initialKey) {
+        val manual = if (initialLog != null) {
+            val est = EvRangeMath.calculateChargeKwh(initialLog.startSocPct, initialLog.endSocPct, capacityWh)
+            abs(initialLog.energyKwh - est) > 0.05
+        } else false
+        mutableStateOf(manual)
+    }
+    var kwhText by remember(initialKey) {
         val seed = initialLog?.energyKwh ?: EvRangeMath.calculateChargeKwh(25, 100, capacityWh)
         mutableStateOf(String.format(Locale.US, "%.2f", seed))
     }
-    var durationText by remember(initialLog) {
+    var durationText by remember(initialKey) {
         mutableStateOf(if ((initialLog?.durationMinutes ?: 0) > 0) initialLog!!.durationMinutes.toString() else "")
     }
-    var tariffText by remember(initialLog) {
+    var tariffText by remember(initialKey) {
         mutableStateOf((initialLog?.tariffIdrPerKwh ?: defaultTariffIdr).toString())
     }
-    var locationLabelText by remember(initialLog) { mutableStateOf(initialLog?.locationLabel.orEmpty()) }
-    var pinnedLat by remember(initialLog) { mutableStateOf(initialLog?.latitude) }
-    var pinnedLng by remember(initialLog) { mutableStateOf(initialLog?.longitude) }
-    var notesText by remember(initialLog) { mutableStateOf(initialLog?.notes.orEmpty()) }
+    var locationLabelText by remember(initialKey) { mutableStateOf(initialLog?.locationLabel.orEmpty()) }
+    var pinnedLat by remember(initialKey) { mutableStateOf(initialLog?.latitude) }
+    var pinnedLng by remember(initialKey) { mutableStateOf(initialLog?.longitude) }
+    var notesText by remember(initialKey) { mutableStateOf(initialLog?.notes.orEmpty()) }
 
-    val startVal = startText.toIntOrNull()?.coerceIn(0, 100) ?: 0
-    val endVal = endText.toIntOrNull()?.coerceIn(0, 100) ?: 0
-    val tariffVal = tariffText.toIntOrNull()?.coerceAtLeast(0) ?: defaultTariffIdr
-    val manualKwhVal = if (isKwhManuallyEdited) kwhText.replace(',', '.').toDoubleOrNull() else null
-    val effectiveKwh = EvRangeMath.resolveChargeKwh(manualKwhVal, startVal, endVal, capacityWh)
+    val rawStart = startText.toIntOrNull()
+    val rawEnd = endText.toIntOrNull()
+    val startInvalid = startText.isBlank() || rawStart == null || rawStart !in 0..100
+    val endInvalid = endText.isBlank() || rawEnd == null || rawEnd !in 0..100
+    val startVal = (rawStart ?: 0).coerceIn(0, 100)
+    val endVal = (rawEnd ?: 0).coerceIn(0, 100)
+    val socInverted = !startInvalid && !endInvalid && endVal < startVal
+    val tariffInvalid = tariffText.isNotBlank() && tariffText.toIntOrNull() == null
+    val tariffVal = if (tariffText.isBlank()) 0 else (tariffText.toIntOrNull()?.coerceAtLeast(0) ?: 0)
+    val parsedManualKwh = if (isKwhManuallyEdited) Formatters.parseFlexibleDouble(kwhText) else null
+    val kwhInvalid = isKwhManuallyEdited && (kwhText.isBlank() || parsedManualKwh == null || parsedManualKwh <= 0.0)
+    val effectiveKwh = EvRangeMath.resolveChargeKwh(parsedManualKwh, startVal, endVal, capacityWh)
     val estCost = EvRangeMath.calculateChargeCostIdr(effectiveKwh, tariffVal)
+    val canSave = !startInvalid && !endInvalid && !socInverted && !tariffInvalid && !kwhInvalid &&
+        (endVal > startVal || (parsedManualKwh ?: 0.0) > 0.0)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1420,7 +1652,7 @@ private fun AddChargeDialog(
                     OutlinedTextField(
                         value = startText,
                         onValueChange = { raw ->
-                            val clean = raw.filter { ch -> ch.isDigit() }
+                            val clean = raw.filter { ch -> ch.isDigit() }.take(3)
                             startText = clean
                             if (!isKwhManuallyEdited) {
                                 val s = clean.toIntOrNull()?.coerceIn(0, 100) ?: 0
@@ -1432,14 +1664,15 @@ private fun AddChargeDialog(
                             }
                         },
                         label = { Text(strings.startSocField) },
+                        isError = startInvalid || socInverted,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = endText,
                         onValueChange = { raw ->
-                            val clean = raw.filter { ch -> ch.isDigit() }
+                            val clean = raw.filter { ch -> ch.isDigit() }.take(3)
                             endText = clean
                             if (!isKwhManuallyEdited) {
                                 val e = clean.toIntOrNull()?.coerceIn(0, 100) ?: 0
@@ -1451,9 +1684,17 @@ private fun AddChargeDialog(
                             }
                         },
                         label = { Text(strings.endSocField) },
+                        isError = endInvalid || socInverted,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
+                    )
+                }
+                if (socInverted) {
+                    Text(
+                        text = strings.invalidNumberError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.dangerText
                     )
                 }
                 OutlinedTextField(
@@ -1463,8 +1704,9 @@ private fun AddChargeDialog(
                         isKwhManuallyEdited = true
                     },
                     label = { Text(strings.chargeKwhField) },
+                    isError = kwhInvalid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     trailingIcon = {
                         if (isKwhManuallyEdited) {
                             TextButton(
@@ -1479,7 +1721,7 @@ private fun AddChargeDialog(
                             ) {
                                 Text(
                                     strings.autoLabel,
-                                    color = palette.accent,
+                                    color = palette.accentText,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -1489,24 +1731,64 @@ private fun AddChargeDialog(
                 )
                 OutlinedTextField(
                     value = durationText,
-                    onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { durationText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(strings.chargeDurationField) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = tariffText,
-                    onValueChange = { tariffText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { tariffText = it.filter { ch -> ch.isDigit() }.take(7) },
                     label = { Text(strings.tariffField) },
+                    isError = tariffInvalid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = locationLabelText,
                     onValueChange = { locationLabelText = it },
                     label = { Text(strings.chargingLocationLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
+                if (pinnedLat != null && pinnedLng != null) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = palette.background,
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${strings.gpsPinnedPrefix} ${String.format(Locale.US, "%.4f, %.4f", pinnedLat, pinnedLng)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.accentText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    pinnedLat = null
+                                    pinnedLng = null
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = strings.clearPinAction,
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 if (latestLat != null && latestLng != null) {
                     OutlinedButton(
                         onClick = {
@@ -1514,34 +1796,32 @@ private fun AddChargeDialog(
                             pinnedLng = latestLng
                         },
                         shape = RoundedCornerShape(4.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                     ) {
-                        val label = if (pinnedLat != null && pinnedLng != null) {
-                            "${strings.gpsPinnedPrefix} ${String.format(Locale.US, "%.4f, %.4f", pinnedLat, pinnedLng)}"
-                        } else {
-                            strings.pinCurrentGpsCta
-                        }
-                        Text(label, color = palette.accent)
+                        Text(strings.pinCurrentGpsCta, color = palette.accentText)
                     }
                 }
                 OutlinedTextField(
                     value = notesText,
                     onValueChange = { notesText = it },
                     label = { Text(strings.notesOptionalLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "${String.format(Locale.US, "%.2f kWh", effectiveKwh)} · ${Formatters.formatRupiah(estCost)} · Odo ${Formatters.formatOdometerKm(currentOdometerKm)} km",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.accent
+                    color = palette.accentText
                 )
             }
         },
         confirmButton = {
             TextButton(
-                enabled = endVal > startVal || (manualKwhVal ?: 0.0) > 0.0,
+                enabled = canSave,
                 onClick = {
-                    val dur = durationText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val dur = durationText.toIntOrNull()?.coerceIn(0, 14400) ?: 0
                     onSave(
                         startVal,
                         endVal,
@@ -1555,12 +1835,12 @@ private fun AddChargeDialog(
                     )
                 }
             ) {
-                Text(strings.saveChargeAction, color = palette.accent)
+                Text(strings.saveChargeAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )

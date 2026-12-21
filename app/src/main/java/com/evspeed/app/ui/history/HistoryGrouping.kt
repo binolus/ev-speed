@@ -15,7 +15,7 @@ data class TripDateGroup(
     val trips: List<TripEntity>
 )
 
-private val idDateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale("id", "ID"))
+private val idDateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale.forLanguageTag("id-ID"))
 private val enDateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy", Locale.ENGLISH)
 
 fun groupTripsByDate(
@@ -41,7 +41,7 @@ fun groupTripsByDate(
             TripDateGroup(
                 dateKey = date.toString(),
                 headerLabel = label,
-                totalDistanceMeters = dayTrips.sumOf { it.distanceMeters },
+                totalDistanceMeters = dayTrips.sumOf { if (it.distanceMeters.isFinite() && it.distanceMeters >= 0.0) it.distanceMeters else 0.0 },
                 trips = dayTrips
             )
         }

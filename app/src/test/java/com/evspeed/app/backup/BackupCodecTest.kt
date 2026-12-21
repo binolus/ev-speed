@@ -127,4 +127,42 @@ class BackupCodecTest {
         assertEquals(100, decoded.trips[0].startSocPct)
         assertEquals(0, decoded.trips[0].endSocPct)
     }
+
+    @Test
+    fun `round trip preserves riderSimExpiryMillis and trip whKmCalibrated`() {
+        val original = BackupPayload(
+            exportedAtMillis = 1_700_000_500_000L,
+            appVersion = "1.4.4",
+            baseOdometerKm = 500.0,
+            isDarkTheme = true,
+            githubRepo = "binolus/ev-speed",
+            riderSimExpiryMillis = 1_800_000_000_000L,
+            trips = listOf(
+                TripEntity(
+                    id = 2L,
+                    startedAtMillis = 1000L,
+                    endedAtMillis = 2000L,
+                    distanceMeters = 5000.0,
+                    durationMillis = 1000L,
+                    avgSpeedKmh = 30f,
+                    topSpeedKmh = 40f,
+                    startLat = -6.9,
+                    startLng = 107.6,
+                    endLat = -6.91,
+                    endLng = 107.61,
+                    startAddress = "A",
+                    endAddress = "B",
+                    routeJson = "[]",
+                    startSocPct = 90,
+                    endSocPct = 80,
+                    whKmCalibrated = true
+                )
+            ),
+            serviceItems = emptyList(),
+            serviceLogs = emptyList()
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+        assertEquals(1_800_000_000_000L, decoded.riderSimExpiryMillis)
+        assertEquals(true, decoded.trips[0].whKmCalibrated)
+    }
 }

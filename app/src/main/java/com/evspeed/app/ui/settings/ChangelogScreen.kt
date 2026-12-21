@@ -24,11 +24,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,18 +62,28 @@ fun ChangelogScreen(onBack: () -> Unit) {
     val fallbackReleases = remember(settings.language) { buildChangelogData(settings.language) }
     var releases by remember(fallbackReleases) { mutableStateOf(fallbackReleases) }
     var isRefreshing by remember { mutableStateOf(true) }
+    var fetchFailed by remember { mutableStateOf(false) }
+    var showingOnlineEnglish by remember { mutableStateOf(false) }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(settings.githubRepo, settings.language) {
+    LaunchedEffect(settings.githubRepo, settings.language, refreshTrigger) {
         isRefreshing = true
+        fetchFailed = false
         val cached = withContext(Dispatchers.IO) {
             OnlineChangelogFetcher.loadCached(context)
-        }
-        if (cached.isNotEmpty()) {
-            releases = cached
         }
         val fetched = OnlineChangelogFetcher.fetchAndCache(context, settings.githubRepo)
         if (fetched.isNotEmpty()) {
             releases = fetched
+            showingOnlineEnglish = settings.language == AppLanguage.ID
+        } else if (cached.isNotEmpty()) {
+            releases = cached
+            fetchFailed = true
+            showingOnlineEnglish = settings.language == AppLanguage.ID
+        } else {
+            releases = fallbackReleases
+            fetchFailed = true
+            showingOnlineEnglish = false
         }
         isRefreshing = false
     }
@@ -85,7 +97,7 @@ fun ChangelogScreen(onBack: () -> Unit) {
                 title = {
                     Text(
                         text = strings.changelogTitle,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = palette.textPrimary
                     )
                 },
@@ -120,6 +132,33 @@ fun ChangelogScreen(onBack: () -> Unit) {
                         trackColor = palette.surface,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+            if (!isRefreshing && (fetchFailed || showingOnlineEnglish)) {
+                item(key = "changelog_notice") {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = palette.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (fetchFailed) strings.offlineCachedHint else strings.englishNotesNotice,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (fetchFailed) {
+                                TextButton(onClick = { refreshTrigger++ }) {
+                                    Text(strings.retryAction, color = palette.accentText)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             itemsIndexed(releases, key = { index, rel -> "${index}_${rel.version}" }) { _, rel ->
@@ -182,7 +221,7 @@ private fun ChangelogItemRow(entry: ChangelogEntry) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val (label, badgeColor) = when (entry.type) {
-        ChangelogBadgeType.NEW -> strings.badgeNew to palette.accent
+        ChangelogBadgeType.NEW -> strings.badgeNew to palette.accentText
         ChangelogBadgeType.FIX -> strings.badgeFix to palette.success
         ChangelogBadgeType.IMPROVEMENT -> strings.badgeImprovement to palette.warning
     }
@@ -190,10 +229,11 @@ private fun ChangelogItemRow(entry: ChangelogEntry) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Box(
                 modifier = Modifier
+                    .padding(top = 2.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(palette.background)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -221,6 +261,68 @@ private fun ChangelogItemRow(entry: ChangelogEntry) {
 private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
+            ReleaseChangelog(
+                version = "1.4.4",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Cross-Tab UI/UX Cleanup & Contrast", "Added WCAG AA text contrast tokens, restructured Settings into 5 clear groups, raised tap targets, and improved dark-mode map dimming."),
+                    ChangelogEntry(ChangelogBadgeType.FIX, "Validation & Data Integrity Fixes", "Hardened numeric validation, multi-bike sync, service log parent reconciliation, Wh/km double-blend guard, and rider-level SIM expiry.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.4.3",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "AARE Top Alignment & 1% Wh/km Calibration", "Aligned AARE header horizontally with ActionStrip buttons and lowered Wh/km calibration threshold to 1%."),
+                    ChangelogEntry(ChangelogBadgeType.NEW, "EV Analytics & Maintenance Upgrades", "Added This Month/All Time filter, distance-based EV cost, 2x2 KPI grid, CO₂ avoided, Service Cost summary, inline Edit, and avg charging power.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.4.2",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.FIX, "Idle Background GPS Drain Fix", "Released phone and AARE passive GPS callers when idle or backgrounded while keeping active trip recording uninterrupted.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.4.1",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Stability, Performance & R8 Shrinking", "Shipped v1.4.0/v1.4.1 reliability fixes, Room v6 indices, R8 shrinking (APK ~2.2 MB), Tesla 4.dp consistency, and zero-alloc AARE Canvas.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.3.4",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.FIX, "AARE NavigationTemplate Crash & UX Upgrade", "Fixed ActionStrip crash, added vector maneuver arrows, Start SOC screen, and Post-Trip Sync screen on AARE.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.3.3",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.NEW, "AARE Android Auto Cockpit & 1% Steppers", "Added CarAppService Cockpit for Android Auto/AARE, fixed History 100% SOC chip wrapping, and added -/+ 1% SOC stepper buttons.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.3.2",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.NEW, "Online Auto-Syncing Changelog", "Added live Release Notes sync from GitHub with offline caching and fixed Cockpit footer clipping.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.3.1",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.FIX, "VerifyError Hotfix & 403 Update Fallback", "Converted AppStrings to interface to avoid ART 255-parameter limit and added non-API GitHub update fallback.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.3.0",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.NEW, "Cockpit Toggles, Merge Restore & Links", "Added modular Cockpit toggles, Auto-Pause touch-to-wake brightness, Merge/Replace restore, and Settings repo/website links.")
+                )
+            ),
+            ReleaseChangelog(
+                version = "1.2.2",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.FIX, "Bugfix & Stability Release", "Resolved 18 bugs across Android 14+ Quick Tile crashes, GPS filtering, multi-bike integrity, backup handling, and HUD parsing.")
+                )
+            ),
             ReleaseChangelog(
                 version = "1.2.1",
                 items = listOf(
@@ -485,6 +587,68 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.4.4",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Perapihan UI/UX 4 Tab & Kontras", "Menambah token kontras WCAG AA, merapikan menu Pengaturan menjadi 5 grup jelas, memperbesar target sentuh, dan meredupkan peta dark mode."),
+                ChangelogEntry(ChangelogBadgeType.FIX, "Perbaikan Validasi & Integritas Data", "Memperketat validasi angka, sinkronisasi multi-motor, rekonsiliasi jadwal saat edit log servis, pencegahan double-blend Wh/km, dan SIM di level pengendara.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.4.3",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Perataan Atas AARE & Kalibrasi Wh/km 1%", "Header kiri AARE disejajarkan dengan ActionStrip kanan dan ambang kalibrasi Wh/km diturunkan ke 1%."),
+                ChangelogEntry(ChangelogBadgeType.NEW, "Upgrade Analitik EV & Perawatan", "Menambah filter Bulan Ini/Semua Waktu, biaya EV berdasar jarak, grid KPI 2x2, CO₂ dihemat, ringkasan biaya servis, edit inline, dan daya cas rata-rata.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.4.2",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.FIX, "Perbaikan Drain Baterai GPS Idle", "Melepas GPS pasif di HP & AARE saat idle/background tanpa mengganggu rekaman trip aktif.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.4.1",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Stabilitas, Performa & Optimasi APK", "Merilis perbaikan stabilitas v1.4.0/v1.4.1, index Room v6, R8 shrinking (APK ~2.2 MB), konsistensi 4.dp, dan Canvas AARE zero-alloc.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.3.4",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.FIX, "Fix Crash AARE & Upgrade UX", "Memperbaiki crash ActionStrip, menambah panah navigasi vektor, menu Start SOC, dan Post-Trip Sync di AARE.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.3.3",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.NEW, "Kokpit AARE & Tombol -/+ 1% SOC", "Menambah CarAppService untuk Android Auto/AARE, memperbaiki chip SOC 100% di Riwayat, dan tombol stepper 1% SOC.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.3.2",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.NEW, "Changelog Online & Fix Footer Kokpit", "Menambah sinkronisasi catatan rilis dari GitHub dengan cache offline dan memperbaiki clipping durasi di Kokpit.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.3.1",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.FIX, "Hotfix VerifyError & Fallback HTTP 403", "Mengubah AppStrings ke interface dan menambah fallback update GitHub tanpa batas API.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.3.0",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.NEW, "Toggle Kokpit, Merge Restore & Tautan", "Menambah toggle metrik Kokpit, sentuh-untuk-nyala saat Auto-Pause, pilihan Gabung/Timpa saat restore, serta tautan repo & website.")
+            )
+        ),
+        ReleaseChangelog(
+            version = "1.2.2",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.FIX, "Rilis Stabilitas & Perbaikan Bug", "Memperbaiki 18 bug termasuk crash Quick Tile Android 14+, filter GPS, integritas multi-motor, backup, dan parser HUD.")
+            )
+        ),
         ReleaseChangelog(
             version = "1.2.1",
             items = listOf(

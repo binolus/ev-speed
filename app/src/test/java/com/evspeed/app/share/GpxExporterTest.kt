@@ -34,7 +34,7 @@ class GpxExporterTest {
         val xml = GpxExporter.buildGpxXml(trip, points, "Alva & Cervo")
 
         assertTrue(xml.contains("<gpx version=\"1.1\" creator=\"EV Speed\" xmlns=\"http://www.topografix.com/GPX/1/1\">"))
-        assertTrue(xml.contains("Dago &amp; Tea -&gt; Buahbatu &lt;North&gt; (Alva &amp; Cervo)"))
+        assertTrue(xml.contains("Dago &amp; Tea → Buahbatu &lt;North&gt; (Alva &amp; Cervo)"))
         assertTrue(xml.contains("<time>2023-11-14T22:13:20Z</time>"))
         assertTrue(xml.contains("<trkpt lat=\"-6.917500\" lon=\"107.619100\"><time>2023-11-14T22:13:20Z</time></trkpt>"))
         assertTrue(xml.contains("<trkpt lat=\"-6.900000\" lon=\"107.630000\"><time>2023-11-14T22:23:20Z</time></trkpt>"))

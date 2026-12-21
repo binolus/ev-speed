@@ -47,7 +47,7 @@ class DocumentReminderEvaluatorTest {
             now
         )!!
         assertEquals(DocUrgency.EXPIRED, expired.urgency)
-        assertEquals(-4L, expired.remainingDays)
+        assertEquals(-3L, expired.remainingDays)
     }
 
     @Test

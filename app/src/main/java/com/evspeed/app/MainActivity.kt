@@ -142,13 +142,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractNavRoute(intent: Intent?): String? {
-        return intent?.getStringExtra(EXTRA_NAV_ROUTE)?.takeIf { it.isNotBlank() }
+        val raw = intent?.getStringExtra(EXTRA_NAV_ROUTE)?.takeIf { it.isNotBlank() } ?: return null
+        return raw.takeIf { it in ALLOWED_NAV_ROUTES }
     }
 
     companion object {
         const val EXTRA_NAV_ROUTE = "com.evspeed.app.extra.NAV_ROUTE"
         const val ROUTE_SERVICE = Routes.SERVICE
         const val ROUTE_PROFILE = Routes.PROFILE
+        private val ALLOWED_NAV_ROUTES = setOf(
+            Routes.COCKPIT,
+            Routes.HISTORY,
+            Routes.SERVICE,
+            Routes.PROFILE,
+            Routes.SETTINGS,
+            Routes.CHANGELOG
+        )
     }
 }
 
@@ -239,13 +248,14 @@ private fun EvSpeedRoot(
             onSave = { newBaseOdo, newEndSoc, newWhKm ->
                 pendingTripSync = null
                 val updatedWh = newWhKm ?: sync.bike.avgWhPerKm
-                if (sync.bike.id == 1L || sync.bike.id == settings.activeBikeId) {
-                    if (sync.bike.id == 1L) AppPreferences.setBaseOdometerKm(newBaseOdo)
+                val liveActiveBikeId = AppPreferences.settings.value.activeBikeId
+                if (sync.bike.id == liveActiveBikeId) {
+                    AppPreferences.setBaseOdometerKm(newBaseOdo)
                     AppPreferences.setLastSocPct(newEndSoc)
                     if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
                 }
                 scope.launch(Dispatchers.IO) {
-                    tripDao.updateEndSocPct(sync.tripId, newEndSoc)
+                    tripDao.updateEndSocAndCalibration(sync.tripId, newEndSoc, calibrated = newWhKm != null)
                     val freshBike = bikeDao.getBikeByIdOnce(sync.bike.id) ?: sync.bike
                     bikeDao.updateBike(
                         freshBike.copy(
@@ -305,9 +315,9 @@ private fun EvSpeedRoot(
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = palette.accent,
-                                    selectedTextColor = palette.accent,
-                                    indicatorColor = Color.Transparent,
+                                    selectedIconColor = palette.accentText,
+                                    selectedTextColor = palette.accentText,
+                                    indicatorColor = palette.accent.copy(alpha = 0.14f),
                                     unselectedIconColor = palette.textSecondary,
                                     unselectedTextColor = palette.textSecondary
                                 )
@@ -329,7 +339,7 @@ private fun EvSpeedRoot(
                     contentColor = palette.textPrimary,
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(60.dp)
+                        .width(72.dp)
                 ) {
                     tabs.forEach { tab ->
                         val selected = currentRoute == tab.route
@@ -339,11 +349,14 @@ private fun EvSpeedRoot(
                             icon = {
                                 Icon(imageVector = tab.icon, contentDescription = tab.label)
                             },
+                            label = { Text(tab.label, maxLines = 1) },
                             alwaysShowLabel = false,
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = palette.accent,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = palette.textSecondary
+                                selectedIconColor = palette.accentText,
+                                selectedTextColor = palette.accentText,
+                                indicatorColor = palette.accent.copy(alpha = 0.16f),
+                                unselectedIconColor = palette.textSecondary,
+                                unselectedTextColor = palette.textSecondary
                             )
                         )
                     }

@@ -1,22 +1,32 @@
 package com.evspeed.app.ui.detail
 
 import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint as AndroidPaint
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import com.evspeed.app.data.TripEntity
 import com.evspeed.app.tracking.EvRangeMath
+import kotlinx.coroutines.flow.map
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +107,12 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 
+private sealed interface TripLoadState {
+    data object Loading : TripLoadState
+    data object Missing : TripLoadState
+    data class Loaded(val trip: TripEntity) : TripLoadState
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripDetailScreen(
@@ -107,20 +123,35 @@ fun TripDetailScreen(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val db = remember(context) { AppDatabase.getInstance(context) }
     val dao = remember(db) { db.tripDao() }
     val bikeDao = remember(db) { db.bikeDao() }
-    val trip by dao.observeTripById(tripId).collectAsStateWithLifecycle(initialValue = null)
+    val tripState by remember(dao, tripId) {
+        dao.observeTripById(tripId).map { entity ->
+            if (entity != null) TripLoadState.Loaded(entity) else TripLoadState.Missing
+        }
+    }.collectAsStateWithLifecycle(initialValue = TripLoadState.Loading)
+    val trip = (tripState as? TripLoadState.Loaded)?.trip
     val activeBikeId = trip?.bikeId ?: settings.activeBikeId
     val bike by bikeDao.observeBikeById(activeBikeId).collectAsStateWithLifecycle(initialValue = null)
     val gpsMetersNullable by dao.observeTotalDistanceMetersByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = 0.0)
     val scope = rememberCoroutineScope()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
     var showOdoDialog by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
     var isExportingGpx by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf<String?>(null) }
+    var didPopBack by remember { mutableStateOf(false) }
+    val safeBack: () -> Unit = {
+        if (!didPopBack) {
+            didPopBack = true
+            onBack()
+        }
+    }
 
     Scaffold(
         containerColor = palette.background,
@@ -162,21 +193,64 @@ fun TripDetailScreen(
             )
         }
     ) { innerPadding ->
-        val currentTrip = trip
-        if (currentTrip == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = strings.loadingTrip,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary
-                )
+        val currentTrip = when (val state = tripState) {
+            is TripLoadState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        Text(
+                            text = strings.loadingTrip,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+                return@Scaffold
             }
-            return@Scaffold
+            is TripLoadState.Missing -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = strings.tripNotFoundTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.tripNotFoundBody,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = safeBack,
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                            modifier = Modifier.height(44.dp)
+                        ) {
+                            Text(strings.backContentDesc)
+                        }
+                    }
+                }
+                return@Scaffold
+            }
+            is TripLoadState.Loaded -> state.trip
         }
 
         val points = remember(currentTrip.routeJson) {
@@ -189,39 +263,45 @@ fun TripDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(300.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(palette.surface)
-            ) {
-                OsmRouteMap(
-                    points = points,
-                    fallbackLat = currentTrip.startLat,
-                    fallbackLng = currentTrip.startLng,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isLandscape) 210.dp else 300.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(palette.surface)
+                ) {
+                    OsmRouteMap(
+                        points = points,
+                        fallbackLat = currentTrip.startLat,
+                        fallbackLng = currentTrip.startLng,
+                        isDark = palette.isDark,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-            if (points.size >= 2) {
-                Text(
-                    text = strings.speedHeatmapHint,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary
-                )
+                if (points.size >= 2) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HeatmapDotLabel(Color(0xFF2E9E5B), "<30")
+                        HeatmapDotLabel(Color(0xFF3E6AE1), "30–60")
+                        HeatmapDotLabel(Color(0xFFD93025), ">60 ${strings.speedUnit}")
+                    }
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "${currentTrip.startAddress} -> ${currentTrip.endAddress}",
+                    text = "${currentTrip.startAddress} → ${currentTrip.endAddress}",
                     style = MaterialTheme.typography.titleLarge,
                     color = palette.textPrimary
                 )
                 val socSummary = if (currentTrip.startSocPct != null && currentTrip.endSocPct != null) {
-                    " · ${strings.batteryLabel} ${currentTrip.startSocPct}% -> ${currentTrip.endSocPct}%"
+                    " · ${strings.batteryLabel} ${currentTrip.startSocPct}% → ${currentTrip.endSocPct}%"
                 } else {
                     ""
                 }
@@ -289,7 +369,7 @@ fun TripDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -299,22 +379,22 @@ fun TripDetailScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "${Formatters.formatOdometerKm(totalOdoKm)} km · GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                                text = "${Formatters.formatOdometerKm(totalOdoKm, settings.language)} km · GPS ${Formatters.formatOdometerKm(gpsKm, settings.language)} km",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = palette.textSecondary
                             )
                         }
-                        TextButton(onClick = { showOdoDialog = true }) {
-                            Text(strings.changeAction, color = palette.accent)
+                        TextButton(
+                            onClick = { showOdoDialog = true },
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(strings.changeAction, color = palette.accentText)
                         }
                     }
                 }
             }
 
-            if (settings.autoCalibrateWhKm &&
-                currentTrip.startSocPct != null &&
-                currentBike != null
-            ) {
+            if (currentTrip.startSocPct != null && currentBike != null) {
                 val isLatestTripForBike by produceState(
                     initialValue = false,
                     key1 = currentTrip.id,
@@ -328,22 +408,32 @@ fun TripDetailScreen(
                     tripId = currentTrip.id,
                     startSocPct = currentTrip.startSocPct,
                     initialEndSocPct = currentTrip.endSocPct ?: currentTrip.startSocPct,
-                    distanceKm = currentTrip.distanceMeters / 1000.0,
+                    distanceKm = (if (currentTrip.distanceMeters.isFinite()) currentTrip.distanceMeters else 0.0) / 1000.0,
                     capacityWh = currentBike.batteryCapacityWh,
                     currentBaselineWhKm = currentBike.avgWhPerKm,
+                    allowBaselineUpdate = settings.autoCalibrateWhKm && !currentTrip.whKmCalibrated,
+                    alreadyCalibrated = currentTrip.whKmCalibrated,
                     onSaveBaseline = { newEndSoc, newWhKm ->
                         scope.launch {
                             withContext(Dispatchers.IO) {
-                                dao.updateEndSocPct(currentTrip.id, newEndSoc)
+                                val applyBlend = newWhKm != null && !currentTrip.whKmCalibrated
+                                dao.updateEndSocAndCalibration(
+                                    tripId = currentTrip.id,
+                                    endSocPct = newEndSoc,
+                                    calibrated = currentTrip.whKmCalibrated || applyBlend
+                                )
+                                val freshBike = bikeDao.getBikeByIdOnce(currentBike.id) ?: currentBike
                                 bikeDao.updateBike(
-                                    currentBike.copy(
-                                        avgWhPerKm = newWhKm ?: currentBike.avgWhPerKm,
-                                        lastSocPct = if (isLatestTripForBike) newEndSoc else currentBike.lastSocPct
+                                    freshBike.copy(
+                                        avgWhPerKm = if (applyBlend) newWhKm!! else freshBike.avgWhPerKm,
+                                        lastSocPct = if (isLatestTripForBike) newEndSoc else freshBike.lastSocPct
                                     )
                                 )
                             }
-                            if (currentBike.id == settings.activeBikeId) {
-                                if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
+                            if (currentBike.id == AppPreferences.settings.value.activeBikeId) {
+                                if (newWhKm != null && !currentTrip.whKmCalibrated) {
+                                    AppPreferences.setAvgWhPerKm(newWhKm)
+                                }
                                 if (isLatestTripForBike) AppPreferences.setLastSocPct(newEndSoc)
                             }
                             EvSpeedWidgetProvider.requestUpdate(context)
@@ -359,9 +449,12 @@ fun TripDetailScreen(
                     onDismiss = { showOdoDialog = false },
                     onSave = { newBaseKm ->
                         showOdoDialog = false
-                        if (currentBike.id == settings.activeBikeId) AppPreferences.setBaseOdometerKm(newBaseKm)
+                        if (currentBike.id == AppPreferences.settings.value.activeBikeId) {
+                            AppPreferences.setBaseOdometerKm(newBaseKm)
+                        }
                         scope.launch(Dispatchers.IO) {
-                            bikeDao.updateBike(currentBike.copy(baseOdometerKm = newBaseKm))
+                            val freshBike = bikeDao.getBikeByIdOnce(currentBike.id) ?: currentBike
+                            bikeDao.updateBike(freshBike.copy(baseOdometerKm = newBaseKm))
                             EvSpeedWidgetProvider.requestUpdate(context)
                         }
                     }
@@ -372,98 +465,123 @@ fun TripDetailScreen(
                 Text(
                     text = shareError.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.danger
+                    color = palette.dangerText
                 )
             }
 
-            Button(
-                onClick = {
-                    if (isSharing) return@Button
-                    isSharing = true
-                    shareError = null
-                    scope.launch {
-                        try {
-                            TouringCardRenderer.renderAndShare(
-                                context = context,
-                                trip = currentTrip,
-                                isDark = palette.isDark,
-                                language = settings.language
-                            )
-                        } catch (e: Exception) {
-                            shareError = "${strings.shareCardFailedPrefix} ${e.message ?: "error"}"
-                        } finally {
-                            isSharing = false
-                        }
-                    }
-                },
-                enabled = !isSharing,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
+            if (shareError != null) {
+                Text(
+                    text = shareError.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.dangerText
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (isSharing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = palette.onAccent,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
+                Button(
+                    onClick = {
+                        if (isSharing) return@Button
+                        isSharing = true
+                        shareError = null
+                        scope.launch {
+                            try {
+                                TouringCardRenderer.renderAndShare(
+                                    context = context,
+                                    trip = currentTrip,
+                                    isDark = palette.isDark,
+                                    language = settings.language
+                                )
+                            } catch (e: Exception) {
+                                shareError = "${strings.shareCardFailedPrefix} ${e.message ?: "error"}"
+                            } finally {
+                                isSharing = false
+                            }
+                        }
+                    },
+                    enabled = !isSharing,
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    ),
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(50.dp)
+                ) {
+                    if (isSharing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = palette.onAccent,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.creatingCard,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.shareTouringCard,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (isExportingGpx) return@OutlinedButton
+                        isExportingGpx = true
+                        shareError = null
+                        scope.launch {
+                            try {
+                                GpxExporter.exportAndShare(
+                                    context = context,
+                                    trip = currentTrip,
+                                    bikeName = bike?.name ?: "EV Speed",
+                                    chooserTitle = strings.exportGpxCta
+                                )
+                            } catch (e: Exception) {
+                                shareError = "${strings.exportGpxFailedPrefix} ${e.message ?: "error"}"
+                            } finally {
+                                isExportingGpx = false
+                            }
+                        }
+                    },
+                    enabled = !isExportingGpx,
+                    shape = RoundedCornerShape(4.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                ) {
+                    if (isExportingGpx) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = palette.textPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
-                        text = strings.creatingCard,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.onAccent
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        tint = palette.onAccent
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.shareTouringCard,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.onAccent
+                        text = if (isExportingGpx) strings.exportingGpx else strings.exportGpxCta,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            OutlinedButton(
-                onClick = {
-                    if (isExportingGpx) return@OutlinedButton
-                    isExportingGpx = true
-                    shareError = null
-                    scope.launch {
-                        try {
-                            GpxExporter.exportAndShare(
-                                context = context,
-                                trip = currentTrip,
-                                bikeName = bike?.name ?: "EV Speed"
-                            )
-                        } catch (e: Exception) {
-                            shareError = "${strings.shareCardFailedPrefix} ${e.message ?: "error"}"
-                        } finally {
-                            isExportingGpx = false
-                        }
-                    }
-                },
-                enabled = !isExportingGpx,
-                shape = RoundedCornerShape(4.dp),
-                border = BorderStroke(1.dp, palette.border),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = if (isExportingGpx) strings.exportingGpx else strings.exportGpxCta,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.textPrimary
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -472,7 +590,7 @@ fun TripDetailScreen(
 
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
             shape = RoundedCornerShape(4.dp),
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
@@ -481,24 +599,54 @@ fun TripDetailScreen(
             text = { Text(strings.deleteTripBody) },
             confirmButton = {
                 TextButton(
+                    enabled = !isDeleting,
                     onClick = {
-                        showDeleteDialog = false
+                        isDeleting = true
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                dao.deleteTripById(tripId)
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    dao.deleteTripById(tripId)
+                                    EvSpeedWidgetProvider.requestUpdate(context)
+                                }
+                                showDeleteDialog = false
+                                safeBack()
+                            } finally {
+                                isDeleting = false
                             }
-                            onBack()
                         }
                     }
                 ) {
-                    Text(strings.deleteAction, color = palette.danger)
+                    Text(strings.deleteAction, color = if (isDeleting) palette.textSecondary else palette.dangerText)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = { showDeleteDialog = false }
+                ) {
+                    Text(strings.cancelAction)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun HeatmapDotLabel(color: Color, label: String) {
+    val palette = EvTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(color, CircleShape)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
         )
     }
 }
@@ -514,6 +662,7 @@ private fun DetailMetricCard(
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
+        border = BorderStroke(1.dp, palette.border),
         modifier = modifier
     ) {
         Column(
@@ -528,7 +677,10 @@ private fun DetailMetricCard(
             Text(
                 text = value,
                 style = TabularMetricStyle.copy(fontSize = 20.sp),
-                color = if (highlight) palette.accent else palette.textPrimary
+                color = if (highlight) palette.accentText else palette.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -540,6 +692,7 @@ private fun OsmRouteMap(
     points: List<RoutePoint>,
     fallbackLat: Double,
     fallbackLng: Double,
+    isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -603,10 +756,24 @@ private fun OsmRouteMap(
         }
     }
 
+    val darkTileFilter = remember {
+        ColorMatrixColorFilter(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.82f, 0f, 0f, 0f, 222f,
+                    0f, -0.82f, 0f, 0f, 225f,
+                    0f, 0f, -0.78f, 0f, 232f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+
     Box(modifier = modifier) {
         AndroidView(
             factory = { mapView },
             update = { view ->
+                view.overlayManager.tilesOverlay.setColorFilter(if (isDark) darkTileFilter else null)
                 if (lastRenderedKey == routeRenderKey) return@AndroidView
                 lastRenderedKey = routeRenderKey
 
@@ -759,13 +926,16 @@ private fun SpeedProfileChartCard(
         }
     }
     val maxPlotSpeed = remember(plotPoints, topSpeedKmh) {
-        max(max(plotPoints.maxOfOrNull { it.speedKmh } ?: 1f, topSpeedKmh), 10f)
+        val safeTop = if (topSpeedKmh.isFinite() && topSpeedKmh > 0f) topSpeedKmh else 0f
+        val safeMaxPt = plotPoints.maxOfOrNull { if (it.speedKmh.isFinite() && it.speedKmh > 0f) it.speedKmh else 0f } ?: 1f
+        max(max(safeMaxPt, safeTop), 10f)
     }
     val linePath = remember { Path() }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = palette.surface,
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -783,7 +953,7 @@ private fun SpeedProfileChartCard(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "0 - ${maxPlotSpeed.roundToInt()} ${strings.speedUnit}",
+                    text = "0–${maxPlotSpeed.roundToInt()} ${strings.speedUnit}",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textSecondary
                 )
@@ -799,7 +969,8 @@ private fun SpeedProfileChartCard(
                 linePath.reset()
                 plotPoints.forEachIndexed { idx, p ->
                     val x = idx * stepX
-                    val ratio = (p.speedKmh / maxPlotSpeed).coerceIn(0f, 1f)
+                    val safeSpeed = if (p.speedKmh.isFinite() && p.speedKmh > 0f) p.speedKmh else 0f
+                    val ratio = (safeSpeed / maxPlotSpeed).coerceIn(0f, 1f)
                     val y = size.height - (ratio * (size.height - 8.dp.toPx())) - 4.dp.toPx()
                     if (idx == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
                 }
@@ -821,21 +992,29 @@ private fun WhKmCalibrationCard(
     distanceKm: Double,
     capacityWh: Double,
     currentBaselineWhKm: Double,
+    allowBaselineUpdate: Boolean,
+    alreadyCalibrated: Boolean,
     onSaveBaseline: (endSocPct: Int, newWhKm: Double?) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val baselineBeforeEdit = remember(tripId) { currentBaselineWhKm }
-    var endSocFloat by remember(tripId, initialEndSocPct) { mutableFloatStateOf(initialEndSocPct.toFloat()) }
+    var endSocFloat by rememberSaveable(tripId, initialEndSocPct) {
+        mutableFloatStateOf(initialEndSocPct.coerceIn(0, startSocPct).toFloat())
+    }
     var savedBanner by remember(tripId) { mutableStateOf(false) }
 
     val endSocInt = endSocFloat.roundToInt().coerceIn(0, startSocPct)
-    val actualWhKm = EvRangeMath.calculateActualWhPerKm(
-        distanceKm = distanceKm,
-        startSocPct = startSocPct,
-        endSocPct = endSocInt,
-        capacityWh = capacityWh
-    )
+    val actualWhKm = if (allowBaselineUpdate) {
+        EvRangeMath.calculateActualWhPerKm(
+            distanceKm = distanceKm,
+            startSocPct = startSocPct,
+            endSocPct = endSocInt,
+            capacityWh = capacityWh
+        )
+    } else {
+        null
+    }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
@@ -858,9 +1037,9 @@ private fun WhKmCalibrationCard(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "$startSocPct% -> $endSocInt%",
+                    text = "$startSocPct% → $endSocInt%",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.accent
+                    color = palette.accentText
                 )
             }
 
@@ -885,10 +1064,11 @@ private fun WhKmCalibrationCard(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.size(44.dp)
                 ) {
-                    Text("-", color = palette.textPrimary)
+                    Text("-")
                 }
                 Slider(
                     value = endSocFloat,
+                    enabled = startSocPct > 0,
                     onValueChange = {
                         endSocFloat = it
                         savedBanner = false
@@ -897,7 +1077,7 @@ private fun WhKmCalibrationCard(
                     colors = SliderDefaults.colors(
                         thumbColor = palette.accent,
                         activeTrackColor = palette.accent,
-                        inactiveTrackColor = palette.background
+                        inactiveTrackColor = palette.border
                     ),
                     modifier = Modifier.weight(1f)
                 )
@@ -911,13 +1091,13 @@ private fun WhKmCalibrationCard(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.size(44.dp)
                 ) {
-                    Text("+", color = palette.textPrimary)
+                    Text("+")
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val blendedWhKm = actualWhKm?.let {
@@ -935,17 +1115,30 @@ private fun WhKmCalibrationCard(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Baseline: ${String.format(java.util.Locale.US, "%.1f", baselineBeforeEdit)} -> ${String.format(java.util.Locale.US, "%.1f", blendedWhKm)} Wh/km",
+                            text = "${strings.baselinePrefix} ${String.format(java.util.Locale.US, "%.1f", baselineBeforeEdit)} → ${String.format(java.util.Locale.US, "%.1f", blendedWhKm)} Wh/km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = palette.accent
+                            color = palette.accentText
+                        )
+                    } else if (alreadyCalibrated) {
+                        Text(
+                            text = strings.alreadyCalibratedHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
                         )
                     } else {
                         Text(
                             text = if (savedBanner) strings.baselineUnchangedHint
-                            else "Baseline: ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
+                            else "${strings.baselinePrefix} ${String.format(java.util.Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = if (savedBanner) palette.accent else palette.textPrimary
+                            color = if (savedBanner) palette.accentText else palette.textPrimary
                         )
+                        if (!savedBanner && allowBaselineUpdate) {
+                            Text(
+                                text = strings.calibrationEligibilityHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
                     }
                 }
                 Button(
@@ -959,7 +1152,7 @@ private fun WhKmCalibrationCard(
                         containerColor = palette.accent,
                         contentColor = palette.onAccent
                     ),
-                    modifier = Modifier.height(36.dp)
+                    modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Text(
                         text = if (savedBanner) strings.savedBadge

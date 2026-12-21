@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,19 +25,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -60,11 +71,10 @@ import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -88,13 +98,31 @@ fun HistoryScreen(
     val activeBike = remember(bikes, settings.activeBikeId) {
         bikes.firstOrNull { it.id == settings.activeBikeId } ?: bikes.firstOrNull()
     }
-    val trips by dao.observeTripsByBike(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
-    val chargingLogs by chargingDao.observeLogsByBike(settings.activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val effectiveBikeId = activeBike?.id ?: settings.activeBikeId
+    val trips by dao.observeTripsByBike(effectiveBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val chargingLogs by chargingDao.observeLogsByBike(effectiveBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = list, 1 = analytics
+    var selectedPeriod by rememberSaveable { mutableIntStateOf(0) } // 0 = This Month, 1 = All Time
+    var isExportingCsv by remember { mutableStateOf(false) }
+    var csvError by remember { mutableStateOf<String?>(null) }
 
-    val totalDistanceMeters = remember(trips) { trips.sumOf { it.distanceMeters } }
-    val dateGroups = remember(trips, settings.language) {
+    var todayEpochDay by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                todayEpochDay = LocalDate.now().toEpochDay()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val totalDistanceMeters = remember(trips) {
+        trips.sumOf { if (it.distanceMeters.isFinite() && it.distanceMeters >= 0.0) it.distanceMeters else 0.0 }
+    }
+    val dateGroups = remember(trips, settings.language, todayEpochDay) {
         groupTripsByDate(trips, language = settings.language)
     }
 
@@ -119,7 +147,7 @@ fun HistoryScreen(
                     Text(
                         text = bike.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent,
+                        color = palette.accentText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -128,29 +156,55 @@ fun HistoryScreen(
             if (trips.isNotEmpty()) {
                 OutlinedButton(
                     onClick = {
+                        if (isExportingCsv) return@OutlinedButton
+                        isExportingCsv = true
+                        csvError = null
                         scope.launch {
-                            val bikeMap = bikes.associateBy { it.id }
-                            val csv = CsvExporter.buildTripsCsv(trips, bikeMap)
-                            CsvExporter.exportAndShare(
-                                context = context,
-                                fileName = "evspeed_trips.csv",
-                                csvContent = csv,
-                                chooserTitle = strings.exportCsvCta
-                            )
+                            try {
+                                val bikeMap = bikes.associateBy { it.id }
+                                val csv = CsvExporter.buildTripsCsv(trips, bikeMap)
+                                CsvExporter.exportAndShare(
+                                    context = context,
+                                    fileName = "evspeed_trips.csv",
+                                    csvContent = csv,
+                                    chooserTitle = strings.exportCsvCta
+                                )
+                            } catch (e: Exception) {
+                                csvError = "${strings.exportCsvFailedPrefix} ${e.message ?: "error"}"
+                            } finally {
+                                isExportingCsv = false
+                            }
                         }
                     },
+                    enabled = !isExportingCsv,
                     shape = RoundedCornerShape(4.dp),
                     border = BorderStroke(1.dp, palette.border),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 44.dp)
                 ) {
+                    if (isExportingCsv) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = palette.textPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
                         text = strings.exportCsvCta,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textPrimary
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
+        }
+
+        csvError?.let { err ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.dangerText
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -177,19 +231,25 @@ fun HistoryScreen(
                         color = if (selected) palette.accent else Color.Transparent,
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 44.dp)
                             .clickable { selectedSubTab = idx }
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (selected) palette.onAccent else palette.textSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp, horizontal = 10.dp)
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.onAccent else palette.textSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -198,14 +258,21 @@ fun HistoryScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (selectedSubTab == 1) {
-            AnalyticsSection(
-                trips = trips,
-                chargingLogs = chargingLogs,
-                avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
-                capacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh,
-                tariffIdrPerKwh = settings.electricityTariffIdr,
-                isEnglish = settings.language == AppLanguage.EN
-            )
+            if (trips.isEmpty()) {
+                EmptyHistoryState(onGoToCockpit = onGoToCockpit)
+            } else {
+                AnalyticsSection(
+                    trips = trips,
+                    chargingLogs = chargingLogs,
+                    avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
+                    capacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh,
+                    tariffIdrPerKwh = settings.electricityTariffIdr,
+                    language = settings.language,
+                    selectedPeriod = selectedPeriod,
+                    onPeriodChange = { selectedPeriod = it },
+                    todayEpochDay = todayEpochDay
+                )
+            }
         } else {
             if (trips.isEmpty()) {
                 HistorySummaryCard(
@@ -314,7 +381,7 @@ private fun HistorySummaryCard(
                 Text(
                     text = "$tripCount",
                     style = TabularMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
-                    color = palette.accent
+                    color = palette.accentText
                 )
             }
         }
@@ -328,14 +395,17 @@ private fun AnalyticsSection(
     avgWhPerKm: Double,
     capacityWh: Double,
     tariffIdrPerKwh: Int,
-    isEnglish: Boolean
+    language: AppLanguage,
+    selectedPeriod: Int,
+    onPeriodChange: (Int) -> Unit,
+    todayEpochDay: Long
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var selectedPeriod by rememberSaveable { mutableIntStateOf(0) } // 0 = This Month, 1 = All Time
+    val isEnglish = language == AppLanguage.EN
 
     val zone = remember { ZoneId.systemDefault() }
-    val nowZdt = remember(trips.size) { ZonedDateTime.now(zone) }
+    val nowZdt = remember(todayEpochDay) { ZonedDateTime.now(zone) }
     val monthStartMillis = remember(nowZdt) {
         nowZdt.withDayOfMonth(1).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     }
@@ -347,13 +417,15 @@ private fun AnalyticsSection(
         if (selectedPeriod == 0) chargingLogs.filter { it.chargedAtMillis >= monthStartMillis } else chargingLogs
     }
 
-    val periodKm = remember(periodTrips) { periodTrips.sumOf { it.distanceMeters } / 1000.0 }
+    val periodKm = remember(periodTrips) {
+        periodTrips.sumOf { if (it.distanceMeters.isFinite() && it.distanceMeters >= 0.0) it.distanceMeters else 0.0 } / 1000.0
+    }
     val avgKmPerTrip = if (periodTrips.isNotEmpty()) periodKm / periodTrips.size else 0.0
-    val periodChargeCostIdr = remember(periodCharges) { periodCharges.sumOf { it.costIdr } }
+    val periodChargeCostIdr = remember(periodCharges) { periodCharges.sumOf { it.costIdr.coerceAtLeast(0L) } }
 
     val actualWhPerKm = remember(periodTrips, capacityWh) {
         val validSamples = periodTrips.mapNotNull { t ->
-            val distKm = t.distanceMeters / 1000.0
+            val distKm = (if (t.distanceMeters.isFinite() && t.distanceMeters >= 0.0) t.distanceMeters else 0.0) / 1000.0
             val whKm = EvRangeMath.calculateActualWhPerKm(
                 distanceKm = distKm,
                 startSocPct = t.startSocPct,
@@ -364,7 +436,8 @@ private fun AnalyticsSection(
         }
         EvRangeMath.computeWeightedActualWhPerKm(validSamples)
     }
-    val effectiveWhPerKm = actualWhPerKm ?: avgWhPerKm
+    val safeBaselineWhKm = if (avgWhPerKm.isFinite() && avgWhPerKm > 0.0) avgWhPerKm else 24.0
+    val effectiveWhPerKm = actualWhPerKm?.takeIf { it.isFinite() && it > 0.0 } ?: safeBaselineWhKm
     val estimatedEnergyKwh = remember(periodKm, effectiveWhPerKm) {
         (periodKm * effectiveWhPerKm) / 1000.0
     }
@@ -384,15 +457,21 @@ private fun AnalyticsSection(
     val co2SavedKg = remember(periodKm) {
         EvRangeMath.estimateCo2SavedKg(periodKm)
     }
+    val petrolLitersSaved = remember(periodKm) {
+        if (periodKm > 0.0) periodKm / 45.0 else 0.0
+    }
 
     val weeklyKm = remember(trips, nowZdt) {
         val bins = DoubleArray(4)
         val nowMs = nowZdt.toInstant().toEpochMilli()
         val weekMs = 7L * 86_400_000L
         trips.forEach { t ->
-            val ageWeeks = ((nowMs - t.startedAtMillis) / weekMs).toInt()
-            if (ageWeeks in 0..3) {
-                bins[3 - ageWeeks] += t.distanceMeters / 1000.0
+            val deltaMs = nowMs - t.startedAtMillis
+            if (deltaMs >= 0L) {
+                val ageWeeks = (deltaMs / weekMs).toInt()
+                if (ageWeeks in 0..3 && t.distanceMeters.isFinite() && t.distanceMeters > 0.0) {
+                    bins[3 - ageWeeks] += t.distanceMeters / 1000.0
+                }
             }
         }
         bins.toList()
@@ -401,8 +480,6 @@ private fun AnalyticsSection(
         if (isEnglish) listOf("-3w", "-2w", "-1w", strings.thisWeekShortLabel)
         else listOf("-3m", "-2m", "-1m", strings.thisWeekShortLabel)
     }
-
-    val idrFmt = remember { NumberFormat.getNumberInstance(Locale("in", "ID")) }
 
     Column(
         modifier = Modifier
@@ -433,29 +510,64 @@ private fun AnalyticsSection(
                         color = if (selected) palette.accent else Color.Transparent,
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { selectedPeriod = idx }
+                            .heightIn(min = 44.dp)
+                            .clickable { onPeriodChange(idx) }
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (selected) palette.onAccent else palette.textSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 7.dp, horizontal = 8.dp)
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.onAccent else palette.textSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedPeriod == 0 && periodTrips.isEmpty() && trips.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.periodEmptyHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { onPeriodChange(1) },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(strings.switchToAllTimeCta, color = palette.accentText)
                     }
                 }
             }
         }
 
         // Hero Savings Card (Distance-based EV cost vs Petrol)
+        val isNegativeSavings = savings.savingsIdr < 0L
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
-            border = BorderStroke(1.dp, palette.accent),
+            border = BorderStroke(1.dp, if (isNegativeSavings) palette.danger else palette.accent),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -463,17 +575,26 @@ private fun AnalyticsSection(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = strings.evSavingsTitle,
+                    text = if (selectedPeriod == 0) strings.evSavingsTitle else strings.evSavingsAllTimeTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.textSecondary
                 )
                 Text(
-                    text = "Rp ${idrFmt.format(savings.savingsIdr.coerceAtLeast(0L))}",
+                    text = Formatters.formatRupiah(savings.savingsIdr, language),
                     style = TabularMetricStyle.copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold),
-                    color = palette.accent
+                    color = if (isNegativeSavings) palette.dangerText else palette.accentText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                if (isNegativeSavings) {
+                    Text(
+                        text = strings.evMoreCostlyLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.dangerText
+                    )
+                }
                 Text(
-                    text = "${strings.evSavingsComparePrefix} Rp ${idrFmt.format(savings.evCostPerKmIdr)}/km vs Rp ${idrFmt.format(savings.petrolCostPerKmIdr)}/km",
+                    text = "${strings.evSavingsComparePrefix} ${Formatters.formatRupiah(savings.evCostPerKmIdr, language)}/km vs ${Formatters.formatRupiah(savings.petrolCostPerKmIdr, language)}/km",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textPrimary
                 )
@@ -486,6 +607,7 @@ private fun AnalyticsSection(
         }
 
         // 2x2 EV KPI Grid
+        val tripUnit = if (isEnglish && periodTrips.size == 1) "trip" else strings.tripCountUnit
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -498,17 +620,22 @@ private fun AnalyticsSection(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = if (selectedPeriod == 0) strings.monthlyDistanceLabel else strings.distanceLabel,
+                        text = if (selectedPeriod == 0) strings.monthlyDistanceLabel else strings.allTimeDistanceLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${String.format(Locale.US, "%.1f", periodKm)} km",
+                        text = "${Formatters.formatDecimal(periodKm, 1, language)} km",
                         style = TabularMetricStyle.copy(fontSize = 20.sp),
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${periodTrips.size} ${strings.tripCountUnit} · ${strings.avgShortLabel} ${String.format(Locale.US, "%.1f", avgKmPerTrip)} km",
+                        text = "${periodTrips.size} $tripUnit · ${strings.avgShortLabel} ${Formatters.formatDecimal(avgKmPerTrip, 1, language)} km",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -526,15 +653,20 @@ private fun AnalyticsSection(
                     Text(
                         text = if (actualWhPerKm != null) strings.actualEfficiencyLabel else strings.avgWhKmStatLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${effectiveWhPerKm.roundToInt()} Wh/km",
                         style = TabularMetricStyle.copy(fontSize = 20.sp),
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Baseline ${avgWhPerKm.roundToInt()} Wh/km",
+                        text = "${strings.baselinePrefix} ${safeBaselineWhKm.roundToInt()} Wh/km",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -555,14 +687,23 @@ private fun AnalyticsSection(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.estimatedEnergyLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     Text(
-                        text = "${String.format(Locale.US, "%.2f", estimatedEnergyKwh)} kWh",
-                        style = TabularMetricStyle.copy(fontSize = 20.sp),
-                        color = palette.textPrimary
+                        strings.estimatedEnergyLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Est. Rp ${idrFmt.format(estimatedEvCostIdr)}",
+                        text = "${Formatters.formatDecimal(estimatedEnergyKwh, 2, language)} kWh",
+                        style = TabularMetricStyle.copy(fontSize = 20.sp),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.estPrefix} ${Formatters.formatRupiah(estimatedEvCostIdr, language)}",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -577,20 +718,56 @@ private fun AnalyticsSection(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.co2SavedLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     Text(
-                        text = "${String.format(Locale.US, "%.1f", co2SavedKg)} kg",
-                        style = TabularMetricStyle.copy(fontSize = 20.sp),
-                        color = palette.success
+                        strings.co2SavedLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.loggedChargesLabel}: ${periodCharges.size}x · Rp ${idrFmt.format(periodChargeCostIdr)}",
+                        text = "${Formatters.formatDecimal(co2SavedKg, 1, language)} kg",
+                        style = TabularMetricStyle.copy(fontSize = 20.sp),
+                        color = palette.success,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val fuelEqText = if (isEnglish) "≈ ${Formatters.formatDecimal(petrolLitersSaved, 1, language)} L petrol"
+                    else "≈ ${Formatters.formatDecimal(petrolLitersSaved, 1, language)} L bensin"
+                    Text(
+                        text = fuelEqText,
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+
+        // Dedicated compact Logged Charges summary row
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.loggedChargesLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+                Text(
+                    text = "${periodCharges.size}x · ${Formatters.formatRupiah(periodChargeCostIdr, language)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textPrimary
+                )
             }
         }
 
@@ -611,9 +788,9 @@ private fun AnalyticsSection(
                 ) {
                     Text(strings.weeklyChartTitle, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                     Text(
-                        text = "${String.format(Locale.US, "%.0f", weeklyKm.sum())} km",
+                        text = "${Formatters.formatDecimal(weeklyKm.sum(), 1, language)} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.accent
+                        color = palette.accentText
                     )
                 }
 
@@ -663,13 +840,16 @@ private fun AnalyticsSection(
                             Text(
                                 text = weekLabels[idx],
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (idx == 3) palette.accent else palette.textSecondary,
-                                maxLines = 1
+                                color = if (idx == 3) palette.accentText else palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${String.format(Locale.US, "%.0f", km)} km",
+                                text = "${Formatters.formatDecimal(km, 1, language)} km",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = palette.textPrimary
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -677,7 +857,7 @@ private fun AnalyticsSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -701,7 +881,7 @@ private fun DateGroupHeader(group: TripDateGroup) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "${group.trips.size} ${strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
+            text = "${group.trips.size} ${if (group.trips.size == 1) "trip" else strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = palette.textSecondary,
             maxLines = 1,
@@ -746,12 +926,12 @@ private fun TripRowItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Trip #$tripNumber",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        text = Formatters.formatTimeOnly(trip.startedAtMillis, language),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "· ${Formatters.formatTimeOnly(trip.startedAtMillis, language)}",
+                        text = "· #$tripNumber",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary
                     )
@@ -766,9 +946,9 @@ private fun TripRowItem(
             }
 
             Text(
-                text = "${Formatters.formatDistanceKm(trip.distanceMeters)} km",
+                text = "${Formatters.formatDistanceKm(trip.distanceMeters, language)} km",
                 style = TabularMetricStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-                color = palette.accent
+                color = palette.accentText
             )
         }
 
@@ -787,12 +967,12 @@ private fun TripRowItem(
             if (trip.startSocPct != null && trip.endSocPct != null) {
                 HistoryMetricChip(
                     text = "${trip.startSocPct}%→${trip.endSocPct}%",
-                    textColor = palette.accent
+                    textColor = palette.accentText
                 )
             } else if (trip.endSocPct != null) {
                 HistoryMetricChip(
                     text = "${strings.batteryLabel} ${trip.endSocPct}%",
-                    textColor = palette.accent
+                    textColor = palette.accentText
                 )
             }
         }
@@ -802,6 +982,9 @@ private fun TripRowItem(
 private fun compactDestinationLabel(rawAddress: String): String {
     val parts = rawAddress.split(",").map { it.trim() }.filter { it.isNotBlank() }
     if (parts.isEmpty()) return "-"
+    if (parts.size == 2 && parts[0].toDoubleOrNull() != null && parts[1].toDoubleOrNull() != null) {
+        return "${parts[0]}, ${parts[1]}"
+    }
     val first = parts[0]
     val isCodeOrTooShort = first.contains("+") || first.all { it.isDigit() } || first.length < 3
     return if (isCodeOrTooShort && parts.size > 1) parts[1] else first

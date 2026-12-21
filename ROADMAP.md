@@ -209,7 +209,7 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 
 ---
 
-## v1.4.4 (Planned): Cross-Tab UI/UX Cleanup, Contrast & Bug Fixes
+## v1.4.4 (Completed): Cross-Tab UI/UX Cleanup, Contrast & Bug Fixes
 - **Contrast, Theme Tokens & Disabled Controls (`Theme.kt`, `SettingsScreen.kt`, `ProfileScreen.kt`, `ServiceScreen.kt`, `PostTripSyncDialog.kt`, `MainActivity.kt`):**
   - Add WCAG AA-compliant `accentText` and `dangerText` tokens for Dark/Light surfaces (keeping `#3E6AE1` for filled buttons), strengthen hairline borders and progress-bar tracks, and remove hardcoded `color` overrides from `MaterialTheme.typography`.
   - Fix disabled `TextButton`/CTA buttons across all 4 tabs that currently override `LocalContentColor` and look enabled.

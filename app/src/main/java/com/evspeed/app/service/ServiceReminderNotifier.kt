@@ -60,7 +60,7 @@ object ServiceReminderNotifier {
                 val currentOdoKm = bike.baseOdometerKm + (gpsMeters / 1000.0)
                 items.forEach { item ->
                     val status = ServiceStatusCalculator.evaluate(item, currentOdoKm, now)
-                    if (status.urgency != ServiceUrgency.OK) {
+                    if (status.urgency == ServiceUrgency.OVERDUE || status.urgency == ServiceUrgency.DUE_SOON) {
                         val localized = DefaultServiceLocalization.localizeName(item.name, language)
                         val label = if (bikes.size > 1) "$localized (${bike.name})" else localized
                         allDueItems.add(label to status)
@@ -69,7 +69,7 @@ object ServiceReminderNotifier {
             }
 
             if (firstDueDoc == null) {
-                val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(bike, now)
+                val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(bike, now, includeSim = false)
                     .filter { it.urgency != DocUrgency.OK }
                 val doc = dueDocs.firstOrNull()
                 if (doc != null) {
@@ -81,6 +81,17 @@ object ServiceReminderNotifier {
                     firstDueDoc = Triple(docName, bike.name, doc.urgency)
                     firstDueDocDays = doc.remainingDays
                 }
+            }
+        }
+
+        if (firstDueDoc == null) {
+            val effectiveSim = settings.riderSimExpiryMillis
+                ?: bikes.firstNotNullOfOrNull { it.simExpiryMillis }
+            val simStatus = DocumentReminderEvaluator.evaluateExpiry(DocumentType.SIM_LICENSE, effectiveSim, now)
+            if (simStatus != null && simStatus.urgency != DocUrgency.OK) {
+                val docName = if (isEnglish) "Driver's License (SIM)" else "SIM"
+                firstDueDoc = Triple(docName, settings.riderName, simStatus.urgency)
+                firstDueDocDays = simStatus.remainingDays
             }
         }
 
@@ -116,9 +127,9 @@ object ServiceReminderNotifier {
                 else "$docName jatuh tempo $firstDueDocDays hari lagi ($bikeName)"
             }
             val body = if (isEnglish) {
-                "Open Profile -> Documents & Tax to review."
+                "Open Profile → Documents & Tax to review."
             } else {
-                "Buka menu Profil -> Dokumen & Pajak untuk cek detail."
+                "Buka menu Profil → Dokumen & Pajak untuk cek detail."
             }
             postNotification(context, DOCUMENT_NOTIFICATION_ID, title, body, MainActivity.ROUTE_PROFILE)
             notifiedAny = true

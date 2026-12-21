@@ -54,7 +54,8 @@ data class AppSettings(
     val showCockpitDuration: Boolean = true,
     val showCockpitBattery: Boolean = true,
     val showCockpitRange: Boolean = true,
-    val showCockpitAvgEfficiency: Boolean = true
+    val showCockpitAvgEfficiency: Boolean = true,
+    val riderSimExpiryMillis: Long? = null
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)
@@ -103,6 +104,7 @@ object AppPreferences {
     private const val KEY_SHOW_COCKPIT_RANGE = "show_cockpit_range"
     private const val KEY_SHOW_COCKPIT_AVG_EFFICIENCY = "show_cockpit_avg_efficiency"
     private const val KEY_LAST_SERVICE_NOTIFY_MILLIS = "last_service_notify_millis"
+    private const val KEY_RIDER_SIM_EXPIRY_MILLIS = "rider_sim_expiry_millis"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -172,7 +174,8 @@ object AppPreferences {
             showCockpitDuration = sp.getBoolean(KEY_SHOW_COCKPIT_DURATION, true),
             showCockpitBattery = sp.getBoolean(KEY_SHOW_COCKPIT_BATTERY, true),
             showCockpitRange = sp.getBoolean(KEY_SHOW_COCKPIT_RANGE, true),
-            showCockpitAvgEfficiency = sp.getBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, true)
+            showCockpitAvgEfficiency = sp.getBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, true),
+            riderSimExpiryMillis = sp.getLong(KEY_RIDER_SIM_EXPIRY_MILLIS, 0L).takeIf { it > 0L }
         )
     }
 
@@ -364,6 +367,16 @@ object AppPreferences {
     fun setShowCockpitAvgEfficiency(enabled: Boolean) {
         prefs?.edit()?.putBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, enabled)?.apply()
         _settings.update { it.copy(showCockpitAvgEfficiency = enabled) }
+    }
+
+    fun setRiderSimExpiryMillis(millis: Long?) {
+        val safe = millis?.takeIf { it > 0L }
+        if (safe != null) {
+            prefs?.edit()?.putLong(KEY_RIDER_SIM_EXPIRY_MILLIS, safe)?.apply()
+        } else {
+            prefs?.edit()?.remove(KEY_RIDER_SIM_EXPIRY_MILLIS)?.apply()
+        }
+        _settings.update { it.copy(riderSimExpiryMillis = safe) }
     }
 
     fun getLastServiceNotifyMillis(): Long {

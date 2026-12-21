@@ -82,6 +82,8 @@ fun PostTripSyncDialog(
     } else {
         null
     }
+    val enteredTotalParsed = Formatters.parseFlexibleDouble(odoInput)
+    val odoInvalid = odoInput.isNotBlank() && enteredTotalParsed == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -107,6 +109,8 @@ fun PostTripSyncDialog(
                     value = odoInput,
                     onValueChange = { odoInput = it },
                     label = { Text(strings.baseOdoField) },
+                    isError = odoInvalid,
+                    supportingText = if (odoInvalid) ({ Text(strings.invalidNumberError) }) else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
@@ -124,14 +128,14 @@ fun PostTripSyncDialog(
                             color = palette.textSecondary
                         )
                         val socSummary = if (startSocPct != null) {
-                            "$startSocPct% -> $endSocInt%"
+                            "$startSocPct% → $endSocInt%"
                         } else {
                             "$endSocInt%"
                         }
                         Text(
                             text = socSummary,
                             style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                            color = palette.accent
+                            color = palette.accentText
                         )
                     }
                     Row(
@@ -146,7 +150,7 @@ fun PostTripSyncDialog(
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.size(44.dp)
                         ) {
-                            Text("-", color = palette.textPrimary)
+                            Text("-")
                         }
                         Slider(
                             value = endSocFloat,
@@ -155,7 +159,7 @@ fun PostTripSyncDialog(
                             colors = SliderDefaults.colors(
                                 thumbColor = palette.accent,
                                 activeTrackColor = palette.accent,
-                                inactiveTrackColor = palette.background
+                                inactiveTrackColor = palette.border
                             ),
                             modifier = Modifier.weight(1f)
                         )
@@ -166,7 +170,7 @@ fun PostTripSyncDialog(
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.size(44.dp)
                         ) {
-                            Text("+", color = palette.textPrimary)
+                            Text("+")
                         }
                     }
                 }
@@ -208,13 +212,13 @@ fun PostTripSyncDialog(
                                         color = palette.textSecondary
                                     )
                                     Text(
-                                        text = "Baseline: ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} -> ${String.format(Locale.US, "%.1f", blendedPreview)} Wh/km",
+                                        text = "${strings.baselinePrefix} ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} → ${String.format(Locale.US, "%.1f", blendedPreview)} Wh/km",
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        color = palette.accent
+                                        color = palette.accentText
                                     )
                                 } else {
                                     Text(
-                                        text = "Baseline: ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
+                                        text = "${strings.baselinePrefix} ${String.format(Locale.US, "%.1f", currentBaselineWhKm)} Wh/km",
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         color = palette.textSecondary
                                     )
@@ -234,9 +238,9 @@ fun PostTripSyncDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = !odoInvalid,
                 onClick = {
-                    val enteredTotal = odoInput.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
-                        ?: currentTotalOdoKm.coerceAtLeast(0.0)
+                    val enteredTotal = enteredTotalParsed ?: currentTotalOdoKm.coerceAtLeast(0.0)
                     val newBaseOdo = EvRangeMath.computeBaseOdometerFromTotal(
                         enteredTotalKm = enteredTotal,
                         recordedGpsKm = recordedGpsKm
@@ -253,7 +257,7 @@ fun PostTripSyncDialog(
                     onSave(newBaseOdo, endSocInt, blendedWhKm)
                 }
             ) {
-                Text(strings.saveAction, color = palette.accent)
+                Text(strings.saveAction)
             }
         },
         dismissButton = {

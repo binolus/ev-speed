@@ -10,20 +10,28 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
@@ -38,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +54,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.evspeed.app.data.AppDatabase
@@ -58,6 +73,7 @@ import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.media.AvatarCropDialog
 import com.evspeed.app.media.AvatarStorage
 import com.evspeed.app.media.LocalAvatarImage
+import com.evspeed.app.navigation.NavigationNotificationListener
 import com.evspeed.app.service.DocUrgency
 import com.evspeed.app.service.DocumentReminderEvaluator
 import com.evspeed.app.service.DocumentType
@@ -111,6 +127,25 @@ fun ProfileScreen(
 
     var riderNameDraft by remember(settings.riderName) { mutableStateOf(settings.riderName) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var notifListenerGranted by remember { mutableStateOf(NavigationNotificationListener.isEnabled(context)) }
+    val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifListenerGranted = NavigationNotificationListener.isEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            val trimmed = riderNameDraft.trim()
+            if (trimmed.isNotEmpty() && trimmed != AppPreferences.settings.value.riderName) {
+                AppPreferences.setRiderName(trimmed)
+            }
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    val showGearDot = settings.gmapsHudEnabled && !notifListenerGranted
 
     val riderPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -157,12 +192,32 @@ fun ProfileScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = palette.textPrimary
             )
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = strings.settingsTitle,
-                    tint = palette.textPrimary
-                )
+            Box {
+                IconButton(
+                    onClick = {
+                        val trimmed = riderNameDraft.trim()
+                        if (trimmed.isNotEmpty() && trimmed != settings.riderName) {
+                            AppPreferences.setRiderName(trimmed)
+                        }
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = strings.settingsTitle,
+                        tint = palette.textPrimary
+                    )
+                }
+                if (showGearDot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 10.dp, end = 10.dp)
+                            .size(8.dp)
+                            .background(palette.warning, CircleShape)
+                    )
+                }
             }
         }
 
@@ -170,6 +225,7 @@ fun ProfileScreen(
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -194,65 +250,86 @@ fun ProfileScreen(
                         backgroundColor = palette.accent,
                         textColor = Color.White
                     )
-                    Column(
+                    Row(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = riderNameDraft,
-                            onValueChange = { riderNameDraft = it },
-                            label = { Text(strings.riderNameLabel) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        OutlinedButton(
+                            onClick = { riderPhotoLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(4.dp),
+                            border = BorderStroke(1.dp, palette.border),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 44.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = { riderPhotoLauncher.launch("image/*") },
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
+                            Text(
+                                strings.pickPhotoAction,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accentText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!settings.riderPhotoPath.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    AvatarStorage.deletePhoto(settings.riderPhotoPath)
+                                    AppPreferences.setRiderPhotoPath(null)
+                                },
+                                modifier = Modifier.size(44.dp)
                             ) {
-                                Text(
-                                    strings.pickPhotoAction,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.accent
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = strings.removePhotoAction,
+                                    tint = palette.dangerText,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                            }
-                            if (!settings.riderPhotoPath.isNullOrBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        AvatarStorage.deletePhoto(settings.riderPhotoPath)
-                                        AppPreferences.setRiderPhotoPath(null)
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = strings.removePhotoAction,
-                                        tint = palette.danger,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            if (riderNameDraft.trim().isNotEmpty() && riderNameDraft.trim() != settings.riderName) {
-                                TextButton(
-                                    onClick = { AppPreferences.setRiderName(riderNameDraft) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(34.dp)
-                                ) {
-                                    Text(
-                                        strings.saveAction,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.accent
-                                    )
-                                }
                             }
                         }
                     }
                 }
+
+                val nameDirty = riderNameDraft.trim().isNotEmpty() && riderNameDraft.trim() != settings.riderName
+                OutlinedTextField(
+                    value = riderNameDraft,
+                    onValueChange = { riderNameDraft = it },
+                    label = { Text(strings.riderNameLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (riderNameDraft.trim().isNotEmpty()) {
+                                AppPreferences.setRiderName(riderNameDraft)
+                            } else {
+                                riderNameDraft = settings.riderName
+                            }
+                            focusManager.clearFocus()
+                        }
+                    ),
+                    trailingIcon = {
+                        if (nameDirty) {
+                            IconButton(
+                                onClick = {
+                                    AppPreferences.setRiderName(riderNameDraft)
+                                    focusManager.clearFocus()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = strings.saveAction,
+                                    tint = palette.accentText
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            if (!focusState.isFocused && riderNameDraft.trim().isNotEmpty() && riderNameDraft.trim() != settings.riderName) {
+                                AppPreferences.setRiderName(riderNameDraft)
+                            }
+                        }
+                )
             }
         }
 
@@ -260,6 +337,7 @@ fun ProfileScreen(
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -279,19 +357,22 @@ fun ProfileScreen(
                     OutlinedButton(
                         onClick = { showAddBikeDialog = true },
                         shape = RoundedCornerShape(4.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
+                        border = BorderStroke(1.dp, palette.border),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = palette.accent,
+                            tint = palette.accentText,
                             modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = " ${strings.addBikeCta}",
+                            text = strings.addBikeCta,
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.accent
+                            color = palette.accentText,
+                            maxLines = 1
                         )
                     }
                 }
@@ -301,7 +382,7 @@ fun ProfileScreen(
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = palette.background,
-                        border = if (isSelected) BorderStroke(1.dp, palette.accent) else null,
+                        border = if (isSelected) BorderStroke(1.dp, palette.accent) else BorderStroke(1.dp, palette.border),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = !isRecording) {
@@ -311,7 +392,7 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -332,14 +413,14 @@ fun ProfileScreen(
                                         Text(
                                             text = strings.activeBadge,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = palette.accent
+                                            color = palette.accentText
                                         )
                                     }
                                 }
                                 val sub = buildList {
                                     if (bike.plateNumber.isNotBlank()) add(bike.plateNumber)
-                                    add("${bike.batteryVoltage.roundToInt()}V ${bike.batteryAh.roundToInt()}Ah")
-                                    add("${bike.avgWhPerKm.roundToInt()} Wh/km")
+                                    add("${formatDecimalInput(bike.batteryVoltage)}V ${formatDecimalInput(bike.batteryAh)}Ah")
+                                    add("${formatDecimalInput(bike.avgWhPerKm)} Wh/km")
                                 }.joinToString(" · ")
                                 Text(
                                     text = sub,
@@ -348,7 +429,10 @@ fun ProfileScreen(
                                 )
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 IconButton(
                                     onClick = {
                                         scope.launch {
@@ -358,12 +442,12 @@ fun ProfileScreen(
                                             bikeToEdit = bike to bikeGpsKm
                                         }
                                     },
-                                    modifier = Modifier.size(38.dp)
+                                    enabled = !(isRecording && isSelected),
+                                    modifier = Modifier.size(44.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = strings.editBikeTitle,
-                                        tint = palette.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -371,12 +455,11 @@ fun ProfileScreen(
                                     IconButton(
                                         onClick = { bikeToDelete = bike },
                                         enabled = !isRecording,
-                                        modifier = Modifier.size(38.dp)
+                                        modifier = Modifier.size(44.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = strings.deleteBikeTitle,
-                                            tint = palette.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -392,9 +475,20 @@ fun ProfileScreen(
         Surface(
             shape = RoundedCornerShape(4.dp),
             color = palette.surface,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
+                activeBike?.let { b ->
+                    Text(
+                        text = "${strings.activeBadge}: ${b.name}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accentText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
                 val volt = activeBike?.batteryVoltage ?: settings.batteryVoltage
                 val ah = activeBike?.batteryAh ?: settings.batteryAh
                 val whPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm
@@ -402,7 +496,7 @@ fun ProfileScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -415,13 +509,17 @@ fun ProfileScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${volt.roundToInt()}V ${ah.roundToInt()}Ah ($capWh Wh) · ${whPerKm.roundToInt()} Wh/km · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong())}/kWh",
+                            text = "${formatDecimalInput(volt)}V ${formatDecimalInput(ah)}Ah ($capWh Wh) · ${formatDecimalInput(whPerKm)} Wh/km · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong(), settings.language)}/kWh",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
                     }
-                    TextButton(onClick = { showBatteryDialog = true }) {
-                        Text(strings.changeAction, color = palette.accent)
+                    TextButton(
+                        enabled = !isRecording,
+                        onClick = { showBatteryDialog = true },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(strings.changeAction)
                     }
                 }
 
@@ -435,7 +533,7 @@ fun ProfileScreen(
                 val gpsRef = activeBike?.speedoRefGpsKmh ?: settings.speedoRefGpsKmh
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -450,7 +548,7 @@ fun ProfileScreen(
                         val devPct = EvRangeMath.calculateSpeedoDeviationPct(panelRef, gpsRef)
                         val calText = if (devPct != null) {
                             val sign = if (devPct >= 0f) "+" else ""
-                            "Panel ${panelRef.roundToInt()} vs GPS ${gpsRef.roundToInt()} ($sign${devPct.roundToInt()}%)"
+                            "${strings.panelShortLabel} ${panelRef.roundToInt()} vs GPS ${gpsRef.roundToInt()} ($sign${devPct.roundToInt()}%)"
                         } else {
                             strings.calibrationEmptyBody
                         }
@@ -460,8 +558,11 @@ fun ProfileScreen(
                             color = palette.textSecondary
                         )
                     }
-                    TextButton(onClick = { showCalibrationDialog = true }) {
-                        Text(strings.changeAction, color = palette.accent)
+                    TextButton(
+                        onClick = { showCalibrationDialog = true },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(strings.changeAction, color = palette.accentText)
                     }
                 }
 
@@ -473,7 +574,7 @@ fun ProfileScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -486,44 +587,75 @@ fun ProfileScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${Formatters.formatOdometerKm(totalOdoKm)} km · GPS ${Formatters.formatOdometerKm(gpsKm)} km",
+                            text = "${Formatters.formatOdometerKm(totalOdoKm, settings.language)} km · GPS ${Formatters.formatOdometerKm(gpsKm, settings.language)} km",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
                     }
-                    TextButton(onClick = { showBaseOdoDialog = true }) {
-                        Text(strings.changeAction, color = palette.accent)
+                    TextButton(
+                        enabled = !isRecording,
+                        onClick = { showBaseOdoDialog = true },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(strings.changeAction)
                     }
                 }
             }
         }
 
-        // Card 4: Documents & Tax
+        // Card 4: Documents & Tax (Vehicle docs per bike + Rider SIM shared)
         if (activeBike != null) {
+            val effectiveSimMillis = settings.riderSimExpiryMillis ?: activeBike.simExpiryMillis
+            val stnkStatus = DocumentReminderEvaluator.evaluateExpiry(DocumentType.STNK_ANNUAL, activeBike.stnkExpiryMillis)
+            val plateStatus = DocumentReminderEvaluator.evaluateExpiry(DocumentType.PLATE_5YEAR, activeBike.plateExpiryMillis)
+            val simStatus = DocumentReminderEvaluator.evaluateExpiry(DocumentType.SIM_LICENSE, effectiveSimMillis)
+            val dueCount = listOfNotNull(stnkStatus, plateStatus, simStatus).count { it.urgency != DocUrgency.OK }
+
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "${strings.documentsTitle} (${activeBike.name})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.documentsTitle} (${activeBike.name})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (dueCount > 0) {
+                            Text(
+                                text = "$dueCount ${strings.statusDueSoon}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.warning
+                            )
+                        }
+                    }
 
                     DocumentRow(
                         label = strings.docStnkLabel,
                         docType = DocumentType.STNK_ANNUAL,
                         expiryMillis = activeBike.stnkExpiryMillis,
                         onPickDate = {
-                            openDatePicker(context, activeBike.stnkExpiryMillis) { picked ->
+                            openDatePicker(context, activeBike.stnkExpiryMillis, palette.isDark) { picked ->
                                 scope.launch(Dispatchers.IO) {
-                                    bikeDao.updateBike(activeBike.copy(stnkExpiryMillis = picked))
+                                    val fresh = bikeDao.getBikeByIdOnce(activeBike.id) ?: activeBike
+                                    bikeDao.updateBike(fresh.copy(stnkExpiryMillis = picked))
                                 }
+                            }
+                        },
+                        onClearDate = {
+                            scope.launch(Dispatchers.IO) {
+                                val fresh = bikeDao.getBikeByIdOnce(activeBike.id) ?: activeBike
+                                bikeDao.updateBike(fresh.copy(stnkExpiryMillis = null))
                             }
                         }
                     )
@@ -538,10 +670,17 @@ fun ProfileScreen(
                         docType = DocumentType.PLATE_5YEAR,
                         expiryMillis = activeBike.plateExpiryMillis,
                         onPickDate = {
-                            openDatePicker(context, activeBike.plateExpiryMillis) { picked ->
+                            openDatePicker(context, activeBike.plateExpiryMillis, palette.isDark) { picked ->
                                 scope.launch(Dispatchers.IO) {
-                                    bikeDao.updateBike(activeBike.copy(plateExpiryMillis = picked))
+                                    val fresh = bikeDao.getBikeByIdOnce(activeBike.id) ?: activeBike
+                                    bikeDao.updateBike(fresh.copy(plateExpiryMillis = picked))
                                 }
+                            }
+                        },
+                        onClearDate = {
+                            scope.launch(Dispatchers.IO) {
+                                val fresh = bikeDao.getBikeByIdOnce(activeBike.id) ?: activeBike
+                                bikeDao.updateBike(fresh.copy(plateExpiryMillis = null))
                             }
                         }
                     )
@@ -552,13 +691,20 @@ fun ProfileScreen(
                     )
 
                     DocumentRow(
-                        label = strings.docSimLabel,
+                        label = "${strings.docSimLabel} (${settings.riderName})",
                         docType = DocumentType.SIM_LICENSE,
-                        expiryMillis = activeBike.simExpiryMillis,
+                        expiryMillis = effectiveSimMillis,
                         onPickDate = {
-                            openDatePicker(context, activeBike.simExpiryMillis) { picked ->
-                                scope.launch(Dispatchers.IO) {
-                                    bikeDao.updateBike(activeBike.copy(simExpiryMillis = picked))
+                            openDatePicker(context, effectiveSimMillis, palette.isDark) { picked ->
+                                AppPreferences.setRiderSimExpiryMillis(picked)
+                            }
+                        },
+                        onClearDate = {
+                            AppPreferences.setRiderSimExpiryMillis(null)
+                            scope.launch(Dispatchers.IO) {
+                                val fresh = bikeDao.getBikeByIdOnce(activeBike.id) ?: activeBike
+                                if (fresh.simExpiryMillis != null) {
+                                    bikeDao.updateBike(fresh.copy(simExpiryMillis = null))
                                 }
                             }
                         }
@@ -754,19 +900,19 @@ fun ProfileScreen(
                             }
                             AvatarStorage.deletePhoto(target.photoPath)
                             val remaining = bikeDao.getAllBikesOnce()
-                            if (remaining.isNotEmpty() && settings.activeBikeId == target.id) {
+                            if (remaining.isNotEmpty() && AppPreferences.settings.value.activeBikeId == target.id) {
                                 AppPreferences.setActiveBikeId(remaining.first().id)
                             }
                             EvSpeedWidgetProvider.requestUpdate(context)
                         }
                     }
                 ) {
-                    Text(strings.deleteAction, color = palette.danger)
+                    Text(strings.deleteAction, color = palette.dangerText)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { bikeToDelete = null }) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
+                    Text(strings.cancelAction)
                 }
             }
         )
@@ -778,14 +924,15 @@ private fun DocumentRow(
     label: String,
     docType: DocumentType,
     expiryMillis: Long?,
-    onPickDate: () -> Unit
+    onPickDate: () -> Unit,
+    onClearDate: () -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val status = DocumentReminderEvaluator.evaluateExpiry(docType, expiryMillis)
 
     val statusColor = when (status?.urgency) {
-        DocUrgency.EXPIRED -> palette.danger
+        DocUrgency.EXPIRED -> palette.dangerText
         DocUrgency.DUE_SOON -> palette.warning
         DocUrgency.OK -> palette.success
         null -> palette.textSecondary
@@ -807,7 +954,7 @@ private fun DocumentRow(
             .fillMaxWidth()
             .clickable(onClick = onPickDate)
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -822,8 +969,24 @@ private fun DocumentRow(
                 color = statusColor
             )
         }
-        TextButton(onClick = onPickDate) {
-            Text(strings.changeAction, color = palette.accent)
+        if (expiryMillis != null && expiryMillis > 0L) {
+            IconButton(
+                onClick = onClearDate,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = strings.clearAction,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        TextButton(
+            onClick = onPickDate,
+            modifier = Modifier.heightIn(min = 44.dp)
+        ) {
+            Text(strings.changeAction, color = palette.accentText)
         }
     }
 }
@@ -831,14 +994,21 @@ private fun DocumentRow(
 private fun openDatePicker(
     context: Context,
     currentMillis: Long?,
+    isDark: Boolean,
     onDateSelected: (Long) -> Unit
 ) {
     val cal = Calendar.getInstance()
     if (currentMillis != null && currentMillis > 0L) {
         cal.timeInMillis = currentMillis
     }
+    val themeRes = if (isDark) {
+        android.R.style.Theme_DeviceDefault_Dialog_Alert
+    } else {
+        android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    }
     DatePickerDialog(
         context,
+        themeRes,
         { _, year, month, day ->
             val picked = Calendar.getInstance().apply {
                 set(year, month, day, 23, 59, 0)
@@ -852,15 +1022,7 @@ private fun openDatePicker(
     ).show()
 }
 
-private fun formatDecimalInput(value: Double): String {
-    if (!value.isFinite()) return "0"
-    val roundedInt = value.roundToInt()
-    return if (kotlin.math.abs(value - roundedInt) < 0.05) {
-        roundedInt.toString()
-    } else {
-        String.format(Locale.US, "%.1f", value)
-    }
-}
+private fun formatDecimalInput(value: Double): String = Formatters.formatDecimalInput(value)
 
 @Composable
 private fun BatteryConfigDialog(
@@ -878,9 +1040,18 @@ private fun BatteryConfigDialog(
     var whPerKmInput by remember { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
     var tariffInput by remember { mutableStateOf(initialTariff.toString()) }
 
-    val previewV = voltInput.replace(',', '.').toDoubleOrNull() ?: initialVoltage
-    val previewAh = ahInput.replace(',', '.').toDoubleOrNull() ?: initialAh
-    val previewWh = EvRangeMath.capacityWh(previewV, previewAh).roundToInt()
+    val parsedV = Formatters.parseFlexibleDouble(voltInput)
+    val parsedAh = Formatters.parseFlexibleDouble(ahInput)
+    val parsedWhKm = Formatters.parseFlexibleDouble(whPerKmInput)
+    val parsedTariff = tariffInput.toIntOrNull()
+    val voltError = parsedV == null || parsedV !in 12.0..200.0
+    val ahError = parsedAh == null || parsedAh !in 1.0..500.0
+    val whKmError = parsedWhKm == null || parsedWhKm !in 5.0..120.0
+    val tariffError = tariffInput.isNotBlank() && (parsedTariff == null || parsedTariff < 0)
+    val canSave = !voltError && !ahError && !whKmError && !tariffError
+    val previewWh = if (!voltError && !ahError) {
+        EvRangeMath.capacityWh(parsedV!!, parsedAh!!).roundToInt()
+    } else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -899,16 +1070,20 @@ private fun BatteryConfigDialog(
                         value = voltInput,
                         onValueChange = { voltInput = it },
                         label = { Text(strings.batteryVoltageLabel) },
+                        isError = voltError,
+                        supportingText = if (voltError) ({ Text("12–200 V") }) else null,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = ahInput,
                         onValueChange = { ahInput = it },
                         label = { Text(strings.batteryAhLabel) },
+                        isError = ahError,
+                        supportingText = if (ahError) ({ Text("1–500 Ah") }) else null,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -916,39 +1091,47 @@ private fun BatteryConfigDialog(
                     value = whPerKmInput,
                     onValueChange = { whPerKmInput = it },
                     label = { Text(strings.avgWhPerKmLabel) },
+                    isError = whKmError,
+                    supportingText = if (whKmError) ({ Text("5–120 Wh/km") }) else null,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = tariffInput,
-                    onValueChange = { tariffInput = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { tariffInput = it.filter { ch -> ch.isDigit() }.take(7) },
                     label = { Text(strings.tariffShortLabel) },
+                    isError = tariffError,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
+                val previewLabel = if (previewWh != null) {
+                    "${strings.totalPrefix} = $previewWh Wh (${String.format(Locale.US, "%.2f kWh", previewWh / 1000.0)})"
+                } else {
+                    "${strings.totalPrefix} = —"
+                }
                 Text(
-                    text = "Total = $previewWh Wh (${String.format(Locale.US, "%.2f kWh", previewWh / 1000.0)})",
+                    text = previewLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.accent
+                    color = palette.accentText
                 )
             }
         },
         confirmButton = {
             TextButton(
+                enabled = canSave,
                 onClick = {
-                    val v = voltInput.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: initialVoltage
-                    val ah = ahInput.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: initialAh
-                    val whPerKm = whPerKmInput.replace(',', '.').toDoubleOrNull()?.coerceIn(5.0, 120.0) ?: initialAvgWhPerKm
-                    val tariff = tariffInput.toIntOrNull()?.coerceAtLeast(0) ?: initialTariff
-                    onSave(v, ah, whPerKm, tariff)
+                    val tariff = if (tariffInput.isBlank()) 0 else parsedTariff!!.coerceAtLeast(0)
+                    onSave(parsedV!!, parsedAh!!, parsedWhKm!!, tariff)
                 }
             ) {
-                Text(strings.saveAction, color = palette.accent)
+                Text(strings.saveAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )
@@ -973,7 +1156,17 @@ private fun BikeEditorDialog(
     var voltInput by remember { mutableStateOf(formatDecimalInput(initialVoltage)) }
     var ahInput by remember { mutableStateOf(formatDecimalInput(initialAh)) }
     var whPerKmInput by remember { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
-    var odoInput by remember { mutableStateOf(Formatters.formatOdometerKm(initialBaseOdoKm)) }
+    var odoInput by remember { mutableStateOf(formatDecimalInput(initialBaseOdoKm)) }
+
+    val parsedV = Formatters.parseFlexibleDouble(voltInput)
+    val parsedAh = Formatters.parseFlexibleDouble(ahInput)
+    val parsedWh = Formatters.parseFlexibleDouble(whPerKmInput)
+    val parsedOdo = Formatters.parseFlexibleDouble(odoInput)
+    val vErr = parsedV == null || parsedV !in 12.0..200.0
+    val ahErr = parsedAh == null || parsedAh !in 1.0..500.0
+    val whErr = parsedWh == null || parsedWh !in 5.0..120.0
+    val odoErr = odoInput.isNotBlank() && parsedOdo == null
+    val canSave = name.trim().isNotEmpty() && !vErr && !ahErr && !whErr && !odoErr
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -991,29 +1184,35 @@ private fun BikeEditorDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(strings.bikeNameLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = plate,
                     onValueChange = { plate = it },
                     label = { Text(strings.bikePlateLabel) },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = voltInput,
                         onValueChange = { voltInput = it },
                         label = { Text(strings.batteryVoltageLabel) },
+                        isError = vErr,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = ahInput,
                         onValueChange = { ahInput = it },
                         label = { Text(strings.batteryAhLabel) },
+                        isError = ahErr,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1022,16 +1221,18 @@ private fun BikeEditorDialog(
                         value = whPerKmInput,
                         onValueChange = { whPerKmInput = it },
                         label = { Text(strings.avgWhPerKmLabel) },
+                        isError = whErr,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = odoInput,
                         onValueChange = { odoInput = it },
                         label = { Text(strings.baseOdoField) },
+                        isError = odoErr,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1039,21 +1240,17 @@ private fun BikeEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.trim().isNotEmpty(),
+                enabled = canSave,
                 onClick = {
-                    val v = voltInput.replace(',', '.').toDoubleOrNull()?.coerceIn(12.0, 200.0) ?: initialVoltage
-                    val ah = ahInput.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: initialAh
-                    val wh = whPerKmInput.replace(',', '.').toDoubleOrNull()?.coerceIn(5.0, 120.0) ?: initialAvgWhPerKm
-                    val odo = odoInput.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: initialBaseOdoKm
-                    onSave(name.trim(), plate.trim(), v, ah, wh, odo)
+                    onSave(name.trim(), plate.trim(), parsedV!!, parsedAh!!, parsedWh!!, parsedOdo ?: 0.0)
                 }
             ) {
-                Text(strings.saveAction, color = palette.accent)
+                Text(strings.saveAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(strings.cancelAction, color = palette.textPrimary)
+                Text(strings.cancelAction)
             }
         }
     )
@@ -1075,9 +1272,11 @@ private fun SpeedoCalibrationDialog(
         mutableStateOf(if (initialGpsKmh > 0f) formatDecimalInput(initialGpsKmh.toDouble()) else "")
     }
 
-    val pVal = panelInput.replace(',', '.').toFloatOrNull() ?: 0f
-    val gVal = gpsInput.replace(',', '.').toFloatOrNull() ?: 0f
-    val devPct = EvRangeMath.calculateSpeedoDeviationPct(pVal, gVal)
+    val pParsed = Formatters.parseFlexibleDouble(panelInput)?.toFloat()
+    val gParsed = Formatters.parseFlexibleDouble(gpsInput)?.toFloat()
+    val bothPositive = (pParsed ?: 0f) > 0f && (gParsed ?: 0f) > 0f
+    val hasPartialOrInvalid = (panelInput.isNotBlank() || gpsInput.isNotBlank()) && !bothPositive
+    val devPct = if (bothPositive) EvRangeMath.calculateSpeedoDeviationPct(pParsed!!, gParsed!!) else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1100,39 +1299,57 @@ private fun SpeedoCalibrationDialog(
                     value = panelInput,
                     onValueChange = { panelInput = it },
                     label = { Text(strings.calibrationPanelField) },
+                    isError = panelInput.isNotBlank() && (pParsed == null || pParsed <= 0f),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = gpsInput,
                     onValueChange = { gpsInput = it },
                     label = { Text(strings.calibrationGpsField) },
+                    isError = gpsInput.isNotBlank() && (gParsed == null || gParsed <= 0f),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 if (devPct != null) {
                     val sign = if (devPct >= 0f) "+" else ""
                     Text(
                         text = "${strings.deviationPrefix} $sign${String.format(Locale.US, "%.1f", devPct)}%",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.accent
+                        color = palette.accentText
                     )
+                } else if (hasPartialOrInvalid) {
+                    Text(
+                        text = strings.invalidNumberError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.dangerText
+                    )
+                }
+                if (initialPanelKmh > 0f || initialGpsKmh > 0f) {
+                    OutlinedButton(
+                        onClick = { onSave(0f, 0f) },
+                        shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    ) {
+                        Text(strings.resetAction, color = palette.dangerText)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(pVal, gVal) }) {
-                Text(strings.saveAction, color = palette.accent)
+            TextButton(
+                enabled = bothPositive,
+                onClick = { onSave(pParsed!!, gParsed!!) }
+            ) {
+                Text(strings.saveAction)
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = { onSave(0f, 0f) }) {
-                    Text("Reset", color = palette.danger)
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(strings.cancelAction, color = palette.textPrimary)
-                }
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancelAction)
             }
         }
     )

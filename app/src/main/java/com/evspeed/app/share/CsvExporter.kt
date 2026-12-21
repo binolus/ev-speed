@@ -36,14 +36,18 @@ object CsvExporter {
         return sb.toString()
     }
 
-    fun buildServiceLogsCsv(logs: List<ServiceLogEntity>, bikesById: Map<Long, BikeEntity> = emptyMap()): String {
+    fun buildServiceLogsCsv(
+        logs: List<ServiceLogEntity>,
+        bikesById: Map<Long, BikeEntity> = emptyMap(),
+        nameMapper: (String) -> String = { it }
+    ): String {
         val sb = StringBuilder()
         sb.append("id,bike,date,component,odometer_km,cost_idr,notes\n")
         logs.forEach { log ->
             val bikeName = bikesById[log.bikeId]?.name ?: "Bike #${log.bikeId}"
             val date = dateFormatter.format(Instant.ofEpochMilli(log.serviceDateMillis))
             val odo = String.format(Locale.US, "%.1f", log.odometerKm)
-            sb.append("${log.id},${csvCell(bikeName)},${csvCell(date)},${csvCell(log.itemName)},$odo,${log.costIdr},${csvCell(log.notes)}\n")
+            sb.append("${log.id},${csvCell(bikeName)},${csvCell(date)},${csvCell(nameMapper(log.itemName))},$odo,${log.costIdr},${csvCell(log.notes)}\n")
         }
         return sb.toString()
     }
