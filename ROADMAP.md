@@ -206,3 +206,48 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **1% Battery Drop `Wh/km` Calibration (`EvRangeMath.kt`):** Lowered the minimum battery drop threshold for `Wh/km` calibration from `>= 2%` to `>= 1%` (retaining `>= 1.0 km` distance and `8-80 Wh/km` sanity bounds with distance-weighted blending).
 - **EV Analytics Upgrade (`HistoryScreen.kt`, `EvRangeMath.kt`):** Added `This Month` | `All Time` period filter, switched EV vs Petrol savings to distance-based electricity cost (`km * Wh/km / 1000 * PLN tariff`) so savings stay accurate even without logged charges, added a 2x2 EV KPI grid (Distance + avg/trip, distance-weighted Actual vs Baseline `Wh/km`, Energy Used `kWh` + est. cost, and CO₂ Avoided + logged charge summary), and replaced `W1..W4` labels with `-3m / -2m / -1m / Minggu ini` (`-3w..-1w / This wk`).
 - **EV Maintenance Polish (`ServiceScreen.kt`):** Added a Total Services & Total Service Cost summary card in the Service History tab, added inline Edit support for Service History logs, added a `Last serviced` date + odometer line to Schedule cards, and displayed average charging power (`~W` / `~kW`) on Charging Log rows when duration and kWh are entered.
+
+---
+
+## v1.4.4 (Planned): Cross-Tab UI/UX Cleanup, Contrast & Bug Fixes
+- **Contrast, Theme Tokens & Disabled Controls (`Theme.kt`, `SettingsScreen.kt`, `ProfileScreen.kt`, `ServiceScreen.kt`, `PostTripSyncDialog.kt`, `MainActivity.kt`):**
+  - Add WCAG AA-compliant `accentText` and `dangerText` tokens for Dark/Light surfaces (keeping `#3E6AE1` for filled buttons), strengthen hairline borders and progress-bar tracks, and remove hardcoded `color` overrides from `MaterialTheme.typography`.
+  - Fix disabled `TextButton`/CTA buttons across all 4 tabs that currently override `LocalContentColor` and look enabled.
+  - Strengthen active tab indicator affordance on portrait `NavigationBar` and landscape `NavigationRail`.
+- **Settings Restructure & Safety (`SettingsScreen.kt`, `ChangelogScreen.kt`, `MainActivity.kt`):**
+  - Reorganize 7 flat Settings cards into 5 clear groups (**General**, **Riding & Alerts**, collapsible **Cockpit Display**, **Data & Backup**, **Updates & About**); display `lastBackupAtMillis`, move 30-Day Backup Reminder into **Data & Backup**, and move Re-open First-Run Setup into **Updates & About**.
+  - Style `Replace All` restore confirmation with danger styling and show inline `"Restoring..."` progress feedback during import/export.
+  - Allow dismissing the Update dialog while `DownloadManager` runs in the background, check `POST_NOTIFICATIONS` on Android 13+ when enabling reminders, build footer repo URL from `settings.githubRepo`, add trailing chevron on Check Updates row, and whitelist `EXTRA_NAV_ROUTE` intents in `MainActivity`.
+  - Update offline `ChangelogScreen` fallback entries beyond `v1.2.1` up to the latest release, avoid silently overwriting Indonesian notes with English online notes without a clear indicator, unify TopAppBar header size (`titleLarge`), and show an offline/retry indicator on fetch failure.
+- **Data Integrity, Validation & Multi-Bike Fixes (`ProfileScreen.kt`, `ServiceScreen.kt`, `HistoryScreen.kt`, `TripDetailScreen.kt`, `Formatters.kt`, `FirstRunOnboardingDialog.kt`):**
+  - Add inline numeric validation and clamping across `BatteryConfigDialog`, `SpeedoCalibrationDialog`, `BikeEditorDialog`, `BaseOdometerDialog`, `ServiceItemEditorDialog`, `LogServiceDialog`, `AddChargeDialog`, and `PostTripSyncDialog` (reject inverted SOC, stop `"12.345"`/`"-50000"` mis-parsing, handle intentional `0` tariff, avoid silent blank fallback, and keep `isKwhManuallyEdited` in sync during edit).
+  - Fix multi-bike preference leakage in `ServiceScreen` (do not overwrite global PLN tariff with one-off SPKLU logs, mirror odometer/SOC safely, re-read fresh `BikeEntity` from Room), fix `HistoryScreen` querying raw `settings.activeBikeId` when fallback bike is shown, and replace remaining `bike.id == 1L` checks in `MainActivity` and `FirstRunOnboardingDialog`.
+  - Reconcile parent `ServiceItemEntity.lastServiceOdometerKm` / `lastServiceDateMillis` when editing a Service History log, fix `ServiceStatusCalculator` edge cases (`NONE` urgency for null intervals, `"Due now"` on `0`, cap `dueSoon` below short intervals, local calendar day math), keep open Service dialogs from resetting on live Room emits, and close stale dialogs on bike switch.
+  - Fix `HistoryScreen` hero savings title staying `"(This Month)"` in `All Time` mode, stop clamping negative net savings to `Rp 0`, add `EV Analytics` empty states (0 trips & empty current month), preserve full offline coordinate pairs in `compactDestinationLabel`, hoist `selectedPeriod` with `rememberSaveable`, and refresh date/month grouping across midnight/month rollovers.
+  - Fix `TripDetailScreen` hanging forever on deleted/missing `tripId`, persist a per-trip `Wh/km` calibration flag to prevent double-blending across reopen/rotation, re-read fresh `BikeEntity` before saving, add double-tap guard + widget refresh on Delete, add `isFinite()` guards against `NaN` in `Formatters` and `SpeedProfileChartCard`, keep `End SOC` editable even when `autoCalibrateWhKm` is off, and add error handling + spinner for `Export CSV`/`Export GPX`.
+- **Profile, Documents & Charging UX (`ProfileScreen.kt`, `ServiceScreen.kt`):**
+  - Move Rider `SIM` expiry from per-bike `BikeEntity` to rider-level `AppPreferences`, add Clear/Remove button to STNK/Plate/SIM dates, and align `DatePickerDialog` with app Dark/Light theme.
+  - Separate Rider Name field from cramped photo/delete row (auto-save / `ImeAction.Done` + prevent silent draft loss), disable editing active bike battery/odometer mid-recording, and move `Reset` away from `Cancel` in `SpeedoCalibrationDialog`.
+  - Show saved charging GPS pins with a Clear button even when offline (and collect live fix reactively), hide misleading `+ Item` on the Service History tab, move `Edit`/`Delete` out of the cramped Schedule row into a roomy footer or edit dialog, and add a compact Schedule urgency summary strip (`Overdue · Due Soon · OK`).
+- **History / Trip Detail Polish, Ergonomics & Bilingual ID/EN Parity:**
+  - Raise interactive tap targets across all 4 tabs to `>= 44–48.dp`, add spacing between Edit/Delete icons, add `fillMaxWidth()` + `ImeAction.Next/Done` on dialog fields, match bottom padding across sub-tabs, and add `TextOverflow.Ellipsis` on narrow rows/labels (`"Minggu ini"`).
+  - Move `Logged Charges` out of the `CO₂ Avoided` card, arrange `Share Touring Card` + `Export GPX` side-by-side on `TripDetailScreen`, and apply subtle dark-mode dimming to OSMDroid tiles in Carbon Dark mode.
+  - Localize all remaining hardcoded English strings/errors in ID mode (`"Baseline"`, `"Est."`, `"Trip #"`, `"Charging"`, `"Panel ... vs GPS"`, `"Total ="`, `"Reset"`, backup/restore/export errors), fix singular/plural (`1 trip`, `1 bike`, `1 day left`), switch ASCII `"->"` to `"→"`, use `Locale.forLanguageTag("id-ID")` with consistent decimal/thousands formatting, and localize duration unit (`mnt`/`min`).
+
+---
+
+## v1.4.5 (Planned): Charging Analytics, Presets, Charge-Time Calculator & Battery Health
+- **Charging Analytics & Smart Plug Efficiency (`ServiceScreen.kt`, `EvRangeMath.kt`, `HistoryScreen.kt`):**
+  - Add a Charging summary card in the **Service -> Charging** tab with `This Month` | `All Time` filter showing session count, total `kWh`, total cost, average `Rp/kWh`, and charger efficiency (`%` battery delta Wh vs manual smart-plug wall `kWh`, plus estimated charging loss when manual meter readings are present).
+  - Add customizable petrol comparison baseline (`petrolKmPerLiter`, `petrolPriceIdrPerLiter`, defaulting to `45 km/L` and `Rp 10,000/L`) so EV vs Petrol savings reflect real fuel prices and bike equivalents.
+- **Editable Charging Tariff & Location Presets (`ChargingLogEntity`, `AddChargeDialog`, `AppPreferences.kt`):**
+  - Seed default quick-pick presets (**Home PLN** using the default tariff, **Office Free** at `Rp 0/kWh`, and **SPKLU**) that users can add, edit, or delete without overwriting the global home PLN tariff used in EV Analytics.
+  - Display saved `odometerKm` directly on each Charging Log row.
+- **Battery Cycle Count (`EFC`) & Health Estimate (`BikeEntity.kt`, `ProfileScreen.kt`, `ServiceScreen.kt`):**
+  - Track battery chemistry per bike (`Li-ion / NMC` ~800–1,000 cycles vs `LFP` ~2,000–3,000 cycles, or custom rated cycles) and optional `initialBatteryCycles` inside `BatteryConfigDialog` (`ProfileScreen.kt`).
+  - Compute Equivalent Full Cycles (`EFC = initialCycles + cumulativeChargedSocPct / 100` or energy-based from charging logs) and display a clean battery health/lifecycle summary card on the **Charging** tab.
+- **Charge-Time Estimator Calculator (`ServiceScreen.kt`, `BikeEntity.kt`):**
+  - Store optional `chargerWattage` per bike in `BatteryConfigDialog` and add an in-screen **Charge-Time Calculator** card on the **Charging** tab estimating duration (`current % -> 80% / 90% / 100%`) plus estimated `kWh` and cost, intentionally **without** background timer notifications or exact alarms to keep battery use and permissions minimal.
+- **Backward-Compatible Schema & Backup (`AppDatabase.kt`, `BackupManager.kt`, `BackupCodec.kt`, `BackupMerger.kt`):**
+  - Add Room migration for the new per-bike battery fields (`batteryChemistry`, `ratedCycles`, `initialBatteryCycles`, `chargerWattage`) and editable charging presets.
+  - Export/import all new fields and the custom petrol baseline in `.json` backups (both `Replace` and `Merge` modes) with safe defaults when restoring older backup files.
