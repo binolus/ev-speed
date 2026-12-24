@@ -54,7 +54,9 @@ object RoutePointCodec {
                 val lng = parts[1].trim().toDoubleOrNull()
                 val speed = parts[2].trim().toFloatOrNull()
                 val ts = parts[3].trim().toLongOrNull()
-                if (lat != null && lng != null && speed != null && ts != null) {
+                if (lat != null && lng != null && speed != null && ts != null &&
+                    lat.isFinite() && lng.isFinite() && speed.isFinite()
+                ) {
                     result.add(RoutePoint(lat = lat, lng = lng, speedKmh = speed, timestampMillis = ts))
                 }
             }

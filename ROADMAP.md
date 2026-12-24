@@ -236,7 +236,7 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 
 ---
 
-## v1.4.5 (Planned): Charging Analytics, Presets, Charge-Time Calculator & Battery Health
+## v1.4.5 (Completed): Charging Analytics, Presets, Charge-Time Calculator, Battery Health & Swarm Bug Fixes
 - **Charging Analytics & Smart Plug Efficiency (`ServiceScreen.kt`, `EvRangeMath.kt`, `HistoryScreen.kt`):**
   - Add a Charging summary card in the **Service -> Charging** tab with `This Month` | `All Time` filter showing session count, total `kWh`, total cost, average `Rp/kWh`, and charger efficiency (`%` battery delta Wh vs manual smart-plug wall `kWh`, plus estimated charging loss when manual meter readings are present).
   - Add customizable petrol comparison baseline (`petrolKmPerLiter`, `petrolPriceIdrPerLiter`, defaulting to `45 km/L` and `Rp 10,000/L`) so EV vs Petrol savings reflect real fuel prices and bike equivalents.

@@ -329,6 +329,47 @@ interface AppStrings {
     val deleteChargeBody: String
     val clearPinAction: String
     val noIntervalStatus: String
+
+    // v1.4.5: Charging Analytics, Presets, Battery Health & Charge-Time Calculator
+    val chargingSessionsLabel: String
+    val avgTariffLabel: String
+    val chargerEfficiencyLabel: String
+    val smartPlugHint: String
+    val smartPlugSessionsPrefix: String
+    val chargingLossPrefix: String
+    val batteryHealthTitle: String
+    val efcCyclesLabel: String
+    val ratedCyclesLabel: String
+    val initialCyclesLabel: String
+    val batteryChemistryLabel: String
+    val chemCustomLabel: String
+    val chargerWattageLabel: String
+    val estSohLabel: String
+    val sohNotePrefix: String
+    val chargeTimeTitle: String
+    val currentSocLabel: String
+    val targetSocLabel: String
+    val estDurationLabel: String
+    val estWallKwhLabel: String
+    val estCostLabel: String
+    val chargerWattageMissingHint: String
+    val efficiencyBasisPrefix: String
+    val chargingPresetsLabel: String
+    val managePresetsAction: String
+    val addPresetTitle: String
+    val editPresetTitle: String
+    val presetNameLabel: String
+    val presetUsesDefaultPlnLabel: String
+    val deletePresetTitle: String
+    val deletePresetBody: String
+    val presetEmptyHint: String
+    val petrolBaselineTitle: String
+    val petrolKmPerLiterLabel: String
+    val petrolPricePerLiterLabel: String
+    val editBaselineAction: String
+    val odoShortPrefix: String
+    val usesDefaultPlnBadge: String
+    val customTariffHint: String
 }
 
 object IndonesianStrings : AppStrings {
@@ -650,6 +691,46 @@ object IndonesianStrings : AppStrings {
     override val deleteChargeBody = "Catatan pengisian daya ini akan dihapus permanen."
     override val clearPinAction = "Hapus Pin"
     override val noIntervalStatus = "Tanpa Jadwal"
+
+    override val chargingSessionsLabel = "Sesi Cas"
+    override val avgTariffLabel = "Rata-rata Rp/kWh"
+    override val chargerEfficiencyLabel = "Efisiensi Charger"
+    override val smartPlugHint = "Isi kWh aktual (smart plug) saat catat cas untuk menghitung efisiensi charger."
+    override val smartPlugSessionsPrefix = "Dari"
+    override val chargingLossPrefix = "Rugi daya ≈"
+    override val batteryHealthTitle = "Siklus & Estimasi Kesehatan Baterai"
+    override val efcCyclesLabel = "Siklus (EFC)"
+    override val ratedCyclesLabel = "Rating siklus (ke 80%)"
+    override val initialCyclesLabel = "Siklus awal (opsional)"
+    override val batteryChemistryLabel = "Kimia Baterai"
+    override val chemCustomLabel = "Kustom"
+    override val chargerWattageLabel = "Daya charger (W, opsional)"
+    override val estSohLabel = "Est. SOH"
+    override val sohNotePrefix = "Estimasi linear ke 80% pada"
+    override val chargeTimeTitle = "Kalkulator Estimasi Waktu Cas"
+    override val currentSocLabel = "Baterai Saat Ini"
+    override val targetSocLabel = "Target Baterai"
+    override val estDurationLabel = "Est. Durasi"
+    override val estWallKwhLabel = "Est. kWh PLN"
+    override val estCostLabel = "Est. Biaya"
+    override val chargerWattageMissingHint = "Masukkan daya charger (mis. 420 W atau 840 W) untuk menghitung waktu cas."
+    override val efficiencyBasisPrefix = "Asumsi efisiensi"
+    override val chargingPresetsLabel = "Preset Tarif & Lokasi"
+    override val managePresetsAction = "Kelola"
+    override val addPresetTitle = "Tambah Preset Cas"
+    override val editPresetTitle = "Edit Preset Cas"
+    override val presetNameLabel = "Nama preset"
+    override val presetUsesDefaultPlnLabel = "Ikuti tarif PLN global"
+    override val deletePresetTitle = "Hapus Preset?"
+    override val deletePresetBody = "Preset ini akan dihapus dari daftar pilihan cepat catat cas."
+    override val presetEmptyHint = "Belum ada preset. Tambah agar catat cas lebih cepat."
+    override val petrolBaselineTitle = "Acuan Perbandingan Bensin"
+    override val petrolKmPerLiterLabel = "Konsumsi motor bensin (km/L)"
+    override val petrolPricePerLiterLabel = "Harga bensin (Rp/L)"
+    override val editBaselineAction = "Ubah Acuan"
+    override val odoShortPrefix = "Odo"
+    override val usesDefaultPlnBadge = "PLN Global"
+    override val customTariffHint = "Tidak mengubah tarif PLN global analitik."
 }
 
 object EnglishStrings : AppStrings {
@@ -727,7 +808,7 @@ object EnglishStrings : AppStrings {
     override val setOdoAction = "Set Odo"
     override val scheduleTabPrefix = "Schedule"
     override val historyTabPrefix = "Logs"
-    override val chargingTabPrefix = "Cas"
+    override val chargingTabPrefix = "Charge"
     override val emptyServiceTitle = "No maintenance items yet"
     override val emptyServiceBody = "Add electric motorcycle components to track service intervals automatically using GPS kilometers."
     override val addComponentAction = "Add Component"
@@ -971,6 +1052,46 @@ object EnglishStrings : AppStrings {
     override val deleteChargeBody = "This charging log will be permanently deleted."
     override val clearPinAction = "Clear Pin"
     override val noIntervalStatus = "No Schedule"
+
+    override val chargingSessionsLabel = "Sessions"
+    override val avgTariffLabel = "Avg Rp/kWh"
+    override val chargerEfficiencyLabel = "Charger Efficiency"
+    override val smartPlugHint = "Enter actual smart-plug kWh when logging charges to measure charger efficiency."
+    override val smartPlugSessionsPrefix = "From"
+    override val chargingLossPrefix = "Est. loss ≈"
+    override val batteryHealthTitle = "Battery Cycles & Health Estimate"
+    override val efcCyclesLabel = "Cycles (EFC)"
+    override val ratedCyclesLabel = "Rated cycles (to 80%)"
+    override val initialCyclesLabel = "Initial cycles (optional)"
+    override val batteryChemistryLabel = "Battery Chemistry"
+    override val chemCustomLabel = "Custom"
+    override val chargerWattageLabel = "Charger wattage (W, optional)"
+    override val estSohLabel = "Est. SOH"
+    override val sohNotePrefix = "Linear estimate to 80% at"
+    override val chargeTimeTitle = "Charge-Time Calculator"
+    override val currentSocLabel = "Current Battery"
+    override val targetSocLabel = "Target Battery"
+    override val estDurationLabel = "Est. Time"
+    override val estWallKwhLabel = "Est. Wall kWh"
+    override val estCostLabel = "Est. Cost"
+    override val chargerWattageMissingHint = "Enter charger wattage (e.g. 420 W or 840 W) to estimate charge time."
+    override val efficiencyBasisPrefix = "Efficiency basis"
+    override val chargingPresetsLabel = "Tariff & Location Presets"
+    override val managePresetsAction = "Manage"
+    override val addPresetTitle = "Add Charging Preset"
+    override val editPresetTitle = "Edit Charging Preset"
+    override val presetNameLabel = "Preset name"
+    override val presetUsesDefaultPlnLabel = "Use global PLN tariff"
+    override val deletePresetTitle = "Delete Preset?"
+    override val deletePresetBody = "This preset will be removed from quick picks when logging charges."
+    override val presetEmptyHint = "No presets yet. Add one for faster charge logging."
+    override val petrolBaselineTitle = "Petrol Comparison Baseline"
+    override val petrolKmPerLiterLabel = "Petrol scooter efficiency (km/L)"
+    override val petrolPricePerLiterLabel = "Petrol price (IDR/L)"
+    override val editBaselineAction = "Edit Baseline"
+    override val odoShortPrefix = "Odo"
+    override val usesDefaultPlnBadge = "Global PLN"
+    override val customTariffHint = "Does not overwrite the global PLN tariff used in analytics."
 }
 
 fun stringsFor(language: AppLanguage): AppStrings {

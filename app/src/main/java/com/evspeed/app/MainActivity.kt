@@ -247,7 +247,6 @@ private fun EvSpeedRoot(
             onDismiss = { pendingTripSync = null },
             onSave = { newBaseOdo, newEndSoc, newWhKm ->
                 pendingTripSync = null
-                val updatedWh = newWhKm ?: sync.bike.avgWhPerKm
                 val liveActiveBikeId = AppPreferences.settings.value.activeBikeId
                 if (sync.bike.id == liveActiveBikeId) {
                     AppPreferences.setBaseOdometerKm(newBaseOdo)
@@ -257,6 +256,7 @@ private fun EvSpeedRoot(
                 scope.launch(Dispatchers.IO) {
                     tripDao.updateEndSocAndCalibration(sync.tripId, newEndSoc, calibrated = newWhKm != null)
                     val freshBike = bikeDao.getBikeByIdOnce(sync.bike.id) ?: sync.bike
+                    val updatedWh = newWhKm ?: freshBike.avgWhPerKm
                     bikeDao.updateBike(
                         freshBike.copy(
                             baseOdometerKm = newBaseOdo,

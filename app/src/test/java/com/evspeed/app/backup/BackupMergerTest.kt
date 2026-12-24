@@ -2,6 +2,7 @@ package com.evspeed.app.backup
 
 import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.data.ChargingLogEntity
+import com.evspeed.app.data.ChargingPresetEntity
 import com.evspeed.app.data.ServiceItemEntity
 import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.data.TripEntity
@@ -98,5 +99,56 @@ class BackupMergerTest {
         assertEquals(1L, plan.tripsToInsert[0].bikeId)
         assertEquals(2L, plan.tripsToInsert[1].bikeId)
         assertEquals(2, plan.skippedDuplicates)
+    }
+
+    @Test
+    fun `merging charging presets skips duplicate labels case-insensitively`() {
+        val existing = listOf(ChargingPresetEntity(1L, "Home PLN", 1699, true, "Home", 0))
+        val incoming = listOf(
+            ChargingPresetEntity(10L, "home pln", 1699, true, "Home", 0),
+            ChargingPresetEntity(11L, "SPKLU Fast", 2466, false, "SPKLU", 1)
+        )
+        val plan = BackupMerger.computeMergePlan(
+            existingBikes = emptyList(),
+            existingTrips = emptyList(),
+            existingServiceItems = emptyList(),
+            existingServiceLogs = emptyList(),
+            existingChargingLogs = emptyList(),
+            incomingBikes = emptyList(),
+            incomingTrips = emptyList(),
+            incomingServiceItems = emptyList(),
+            incomingServiceLogs = emptyList(),
+            incomingChargingLogs = emptyList(),
+            existingChargingPresets = existing,
+            incomingChargingPresets = incoming
+        )
+        assertEquals(1, plan.chargingPresetsToInsert.size)
+        assertEquals("SPKLU Fast", plan.chargingPresetsToInsert[0].label)
+        assertEquals(1, plan.skippedDuplicates)
+    }
+
+    @Test
+    fun `merging two distinct plateless bikes with same name does not collapse them`() {
+        val incoming1 = sampleBike(1L, "Motor EV", "")
+        val incoming2 = sampleBike(2L, "Motor EV", "")
+        val trip1 = sampleTrip(10L, 1L, 1000L, 2000L)
+        val trip2 = sampleTrip(11L, 2L, 3000L, 4000L)
+
+        val plan = BackupMerger.computeMergePlan(
+            existingBikes = emptyList(),
+            existingTrips = emptyList(),
+            existingServiceItems = emptyList(),
+            existingServiceLogs = emptyList(),
+            existingChargingLogs = emptyList(),
+            incomingBikes = listOf(incoming1, incoming2),
+            incomingTrips = listOf(trip1, trip2),
+            incomingServiceItems = emptyList(),
+            incomingServiceLogs = emptyList(),
+            incomingChargingLogs = emptyList()
+        )
+        assertEquals(2, plan.bikesToInsert.size)
+        assertEquals(1L, plan.tripsToInsert[0].bikeId)
+        assertEquals(2L, plan.tripsToInsert[1].bikeId)
+        assertEquals(0, plan.skippedDuplicates)
     }
 }

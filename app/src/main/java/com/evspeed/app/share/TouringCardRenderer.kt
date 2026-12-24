@@ -49,7 +49,7 @@ object TouringCardRenderer {
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(
                 Intent.EXTRA_TEXT,
-                "EV Speed: ${trip.startAddress} -> ${trip.endAddress} (${Formatters.formatDistanceKm(trip.distanceMeters)} km)"
+                "EV Speed: ${trip.startAddress} -> ${trip.endAddress} (${Formatters.formatDistanceKm(trip.distanceMeters, language)} km)"
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -92,7 +92,7 @@ object TouringCardRenderer {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         canvas.drawText(
-            Formatters.formatDateTime(trip.startedAtMillis),
+            Formatters.formatDateTime(trip.startedAtMillis, language),
             CARD_WIDTH - margin,
             110f,
             datePaint
@@ -149,7 +149,7 @@ object TouringCardRenderer {
             canvas = canvas,
             rect = RectF(margin, gridTop, margin + cellWidth, gridTop + cellHeight),
             label = strings.distanceLabel,
-            value = "${Formatters.formatDistanceKm(trip.distanceMeters)} km",
+            value = "${Formatters.formatDistanceKm(trip.distanceMeters, language)} km",
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
             valueColor = accentBlue
@@ -169,7 +169,7 @@ object TouringCardRenderer {
             canvas = canvas,
             rect = RectF(margin, row2Top, margin + cellWidth, row2Top + cellHeight),
             label = strings.averageLabel,
-            value = "${Formatters.formatSpeedOneDecimal(trip.avgSpeedKmh)} ${strings.speedUnit}",
+            value = "${Formatters.formatSpeedOneDecimal(trip.avgSpeedKmh, language)} ${strings.speedUnit}",
             surfaceColor = surfaceColor,
             labelColor = textSecondary,
             valueColor = textPrimary

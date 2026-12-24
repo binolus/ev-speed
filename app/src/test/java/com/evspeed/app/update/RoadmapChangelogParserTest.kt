@@ -31,4 +31,15 @@ class RoadmapChangelogParserTest {
         assertEquals("Fix AppStrings Crash", parsed[0].items[0].title)
         assertTrue(parsed[1].items[0].description.contains("• Fix Quick Tile crash on API 34+."))
     }
+
+    @Test
+    fun `parses combined version header like v0_2 and v0_2_1`() {
+        val sample = """
+            ## v0.2 & v0.2.1 (Completed: Tesla UI)
+            - **Tesla UI:** Dual mode theme.
+        """.trimIndent()
+        val parsed = RoadmapChangelogParser.parseCompletedReleases(sample)
+        assertEquals(1, parsed.size)
+        assertEquals("0.2 & v0.2.1", parsed[0].version)
+    }
 }

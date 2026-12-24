@@ -174,17 +174,6 @@ object EvSpeedCarSurfaceRenderer {
         val brandText = "EV SPEED"
         canvas.drawText(brandText, speedArea.left, brandBaseline, textPaint)
 
-        val bikeName = activeBike?.name?.ifBlank { "" }.orEmpty()
-        var nextHeaderX = speedArea.left + textPaint.measureText(brandText) + 14f
-        if (bikeName.isNotEmpty()) {
-            textPaint.typeface = typefaceNormal
-            textPaint.color = accentColor
-            val maxBikeW = (headerClipRight - nextHeaderX - 90f).coerceAtLeast(48f)
-            val fittedBike = ellipsizeSingleLine(bikeName, textPaint, maxBikeW)
-            canvas.drawText(fittedBike, nextHeaderX, brandBaseline, textPaint)
-            nextHeaderX += textPaint.measureText(fittedBike) + 14f
-        }
-
         val statusPill: Pair<String, Int>? = when {
             tracking.isRecording && tracking.isAutoPaused ->
                 (if (isEnglish) "PAUSED" else "JEDA") to warningColor
@@ -199,9 +188,33 @@ object EvSpeedCarSurfaceRenderer {
             else -> null
         }
 
+        val badgeSize = (headerSize * 0.78f).coerceIn(12f, 20f)
+        val pillReserveW = if (statusPill != null) {
+            textPaint.typeface = typefaceBold
+            textPaint.textSize = badgeSize
+            textPaint.measureText(statusPill.first) + 34f
+        } else {
+            0f
+        }
+
+        val bikeName = activeBike?.name?.ifBlank { "" }.orEmpty()
+        var nextHeaderX = speedArea.left + textPaint.let {
+            it.typeface = typefaceBold
+            it.textSize = headerSize
+            it.measureText(brandText)
+        } + 14f
+        if (bikeName.isNotEmpty()) {
+            textPaint.typeface = typefaceNormal
+            textPaint.textSize = headerSize
+            textPaint.color = accentColor
+            val maxBikeW = (headerClipRight - nextHeaderX - pillReserveW).coerceAtLeast(48f)
+            val fittedBike = ellipsizeSingleLine(bikeName, textPaint, maxBikeW)
+            canvas.drawText(fittedBike, nextHeaderX, brandBaseline, textPaint)
+            nextHeaderX += textPaint.measureText(fittedBike) + 14f
+        }
+
         if (statusPill != null) {
             val (badgeText, badgeBg) = statusPill
-            val badgeSize = (headerSize * 0.78f).coerceIn(12f, 20f)
             textPaint.typeface = typefaceBold
             textPaint.textSize = badgeSize
             val badgeTextW = textPaint.measureText(badgeText)
@@ -500,8 +513,11 @@ object EvSpeedCarSurfaceRenderer {
         var end = text.length
         while (end > 1 && paint.measureText(text, 0, end) + ellW > maxWidth) {
             end--
+            if (end > 0 && Character.isLowSurrogate(text[end])) {
+                end--
+            }
         }
-        return text.substring(0, end).trimEnd() + ellipsis
+        return text.substring(0, end.coerceAtLeast(1)).trimEnd() + ellipsis
     }
 
     private fun drawManeuverArrow(
@@ -581,6 +597,10 @@ object EvSpeedCarSurfaceRenderer {
                 canvas.drawCircle(px(0.50f), py(0.48f), w * 0.20f, arrowStrokePaint)
                 canvas.drawLine(px(0.50f), py(0.68f), px(0.50f), py(0.86f), arrowStrokePaint)
                 canvas.drawLine(px(0.64f), py(0.34f), px(0.80f), py(0.18f), arrowStrokePaint)
+                head.moveTo(px(0.66f), py(0.18f))
+                head.lineTo(px(0.80f), py(0.18f))
+                head.lineTo(px(0.80f), py(0.32f))
+                canvas.drawPath(head, arrowStrokePaint)
             }
             ManeuverDirection.ARRIVE -> {
                 canvas.drawCircle(px(0.50f), py(0.44f), w * 0.24f, arrowStrokePaint)

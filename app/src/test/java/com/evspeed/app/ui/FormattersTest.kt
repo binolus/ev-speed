@@ -23,4 +23,13 @@ class FormattersTest {
         assertEquals("09 Dec 2026", enDate)
         assertEquals("09 Des 2026", idDate)
     }
+
+    @Test
+    fun parseFlexibleDouble_preservesThreeDigitDecimalsByDefault() {
+        assertEquals(0.5, Formatters.parseFlexibleDouble("0.500")!!, 0.0001)
+        assertEquals(1.25, Formatters.parseFlexibleDouble("1.250")!!, 0.0001)
+        assertEquals(1.25, Formatters.parseFlexibleDouble("1,250")!!, 0.0001)
+        assertEquals(1250.0, Formatters.parseFlexibleDouble("1.250", allowThousands = true)!!, 0.0001)
+        assertEquals(0.5, Formatters.parseFlexibleDouble("0.500", allowThousands = true)!!, 0.0001)
+    }
 }

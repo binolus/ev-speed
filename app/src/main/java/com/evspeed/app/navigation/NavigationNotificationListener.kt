@@ -108,16 +108,11 @@ class NavigationNotificationListener : NotificationListenerService() {
 
         val isNavCategory = sbn.notification.category == Notification.CATEGORY_NAVIGATION
         val hasNavSignals = parsed.distanceText.isNotEmpty() ||
-            parsed.etaText.isNotEmpty() ||
             parsed.direction != ManeuverDirection.STRAIGHT
         if (!isNavCategory && !hasNavSignals) return
 
         AppPreferences.init(applicationContext)
-        val bitmap = if (AppPreferences.settings.value.gmapsHudEnabled) {
-            extractBitmap(sbn.notification)
-        } else {
-            null
-        }
+        val bitmap: Bitmap? = null
         activeSourcePackage = sbn.packageName
         activeNotificationKey = sbn.key
 
@@ -127,8 +122,7 @@ class NavigationNotificationListener : NotificationListenerService() {
             prev.distanceText == parsed.distanceText &&
             prev.instruction == parsed.instruction &&
             prev.etaText == parsed.etaText &&
-            prev.remainingText == parsed.remainingText &&
-            prev.iconBitmap === bitmap
+            prev.remainingText == parsed.remainingText
         val updatedAt = if (unchanged) prev.updatedAtMillis else System.currentTimeMillis()
 
         NavigationHudRepository.update(

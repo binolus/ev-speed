@@ -508,8 +508,10 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
+                        val chemText = activeBike?.batteryChemistry ?: BikeEntity.BATTERY_CHEM_NMC
+                        val wattText = (activeBike?.chargerWattage ?: 0).takeIf { it > 0 }?.let { " · ${it}W" }.orEmpty()
                         Text(
-                            text = "${formatDecimalInput(volt)}V ${formatDecimalInput(ah)}Ah ($capWh Wh) · ${formatDecimalInput(whPerKm)} Wh/km · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong(), settings.language)}/kWh",
+                            text = "${formatDecimalInput(volt)}V ${formatDecimalInput(ah)}Ah ($capWh Wh) · $chemText$wattText · ${formatDecimalInput(whPerKm)} Wh/km · ${Formatters.formatRupiah(settings.electricityTariffIdr.toLong(), settings.language)}/kWh",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = palette.textSecondary
                         )
@@ -764,19 +766,28 @@ fun ProfileScreen(
             initialAh = activeBike?.batteryAh ?: settings.batteryAh,
             initialAvgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
             initialTariff = settings.electricityTariffIdr,
+            initialChemistry = activeBike?.batteryChemistry ?: BikeEntity.BATTERY_CHEM_NMC,
+            initialRatedCycles = activeBike?.ratedCycles ?: BikeEntity.DEFAULT_NMC_RATED_CYCLES,
+            initialCycles = activeBike?.initialBatteryCycles ?: 0.0,
+            initialChargerWattage = activeBike?.chargerWattage ?: 0,
             onDismiss = { showBatteryDialog = false },
-            onSave = { v, ah, avgWh, tariff ->
+            onSave = { v, ah, avgWh, tariff, chemistry, ratedCycles, initCycles, chargerWatt ->
                 showBatteryDialog = false
                 AppPreferences.setBatterySpec(v, ah)
                 AppPreferences.setAvgWhPerKm(avgWh)
                 AppPreferences.setElectricityTariffIdr(tariff)
                 activeBike?.let { bike ->
                     scope.launch(Dispatchers.IO) {
+                        val fresh = bikeDao.getBikeByIdOnce(bike.id) ?: bike
                         bikeDao.updateBike(
-                            bike.copy(
+                            fresh.copy(
                                 batteryVoltage = v,
                                 batteryAh = ah,
-                                avgWhPerKm = avgWh
+                                avgWhPerKm = avgWh,
+                                batteryChemistry = chemistry,
+                                ratedCycles = ratedCycles,
+                                initialBatteryCycles = initCycles,
+                                chargerWattage = chargerWatt
                             )
                         )
                         EvSpeedWidgetProvider.requestUpdate(context)
@@ -1030,25 +1041,55 @@ private fun BatteryConfigDialog(
     initialAh: Double,
     initialAvgWhPerKm: Double,
     initialTariff: Int,
+    initialChemistry: String = BikeEntity.BATTERY_CHEM_NMC,
+    initialRatedCycles: Int = BikeEntity.DEFAULT_NMC_RATED_CYCLES,
+    initialCycles: Double = 0.0,
+    initialChargerWattage: Int = 0,
     onDismiss: () -> Unit,
-    onSave: (voltage: Double, ah: Double, avgWhPerKm: Double, tariff: Int) -> Unit
+    onSave: (
+        voltage: Double,
+        ah: Double,
+        avgWhPerKm: Double,
+        tariff: Int,
+        chemistry: String,
+        ratedCycles: Int,
+        initialCycles: Double,
+        chargerWattage: Int
+    ) -> Unit
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
-    var voltInput by remember { mutableStateOf(formatDecimalInput(initialVoltage)) }
-    var ahInput by remember { mutableStateOf(formatDecimalInput(initialAh)) }
-    var whPerKmInput by remember { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
-    var tariffInput by remember { mutableStateOf(initialTariff.toString()) }
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
+    val batteryDialogKey = "${initialVoltage}_${initialAh}_${initialAvgWhPerKm}_${initialTariff}_${initialChemistry}_${initialRatedCycles}_${initialCycles}_${initialChargerWattage}"
+    var voltInput by remember(batteryDialogKey) { mutableStateOf(formatDecimalInput(initialVoltage)) }
+    var ahInput by remember(batteryDialogKey) { mutableStateOf(formatDecimalInput(initialAh)) }
+    var whPerKmInput by remember(batteryDialogKey) { mutableStateOf(formatDecimalInput(initialAvgWhPerKm)) }
+    var tariffInput by remember(batteryDialogKey) { mutableStateOf(initialTariff.toString()) }
+    var chemistry by remember(batteryDialogKey) { mutableStateOf(initialChemistry) }
+    var ratedCyclesInput by remember(batteryDialogKey) { mutableStateOf(initialRatedCycles.toString()) }
+    var initialCyclesInput by remember(batteryDialogKey) {
+        mutableStateOf(if (initialCycles > 0.0) formatDecimalInput(initialCycles) else "")
+    }
+    var chargerWattInput by remember(batteryDialogKey) {
+        mutableStateOf(if (initialChargerWattage > 0) initialChargerWattage.toString() else "")
+    }
 
     val parsedV = Formatters.parseFlexibleDouble(voltInput)
     val parsedAh = Formatters.parseFlexibleDouble(ahInput)
     val parsedWhKm = Formatters.parseFlexibleDouble(whPerKmInput)
     val parsedTariff = tariffInput.toIntOrNull()
+    val parsedRatedCycles = ratedCyclesInput.toIntOrNull()
+    val parsedInitCycles = if (initialCyclesInput.isBlank()) 0.0 else Formatters.parseFlexibleDouble(initialCyclesInput)
+    val parsedChargerWatt = if (chargerWattInput.isBlank()) 0 else chargerWattInput.toIntOrNull()
+
     val voltError = parsedV == null || parsedV !in 12.0..200.0
     val ahError = parsedAh == null || parsedAh !in 1.0..500.0
     val whKmError = parsedWhKm == null || parsedWhKm !in 5.0..120.0
     val tariffError = tariffInput.isNotBlank() && (parsedTariff == null || parsedTariff < 0)
-    val canSave = !voltError && !ahError && !whKmError && !tariffError
+    val ratedCyclesError = parsedRatedCycles == null || parsedRatedCycles !in 100..10_000
+    val initCyclesError = initialCyclesInput.isNotBlank() && (parsedInitCycles == null || parsedInitCycles < 0.0 || parsedInitCycles > 20_000.0)
+    val chargerWattError = chargerWattInput.isNotBlank() && (parsedChargerWatt == null || parsedChargerWatt !in 50..22_000)
+    val canSave = !voltError && !ahError && !whKmError && !tariffError && !ratedCyclesError && !initCyclesError && !chargerWattError
     val previewWh = if (!voltError && !ahError) {
         EvRangeMath.capacityWh(parsedV!!, parsedAh!!).roundToInt()
     } else null
@@ -1103,11 +1144,11 @@ private fun BatteryConfigDialog(
                     label = { Text(strings.tariffShortLabel) },
                     isError = tariffError,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
                 val previewLabel = if (previewWh != null) {
-                    "${strings.totalPrefix} = $previewWh Wh (${String.format(Locale.US, "%.2f kWh", previewWh / 1000.0)})"
+                    "${strings.totalPrefix} = $previewWh Wh (${Formatters.formatDecimal(previewWh / 1000.0, 2, settings.language)} kWh)"
                 } else {
                     "${strings.totalPrefix} = —"
                 }
@@ -1116,6 +1157,88 @@ private fun BatteryConfigDialog(
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.accentText
                 )
+
+                HorizontalDivider(color = palette.border, thickness = 1.dp, modifier = Modifier.padding(vertical = 2.dp))
+
+                Text(
+                    text = strings.batteryChemistryLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        BikeEntity.BATTERY_CHEM_NMC to "NMC",
+                        BikeEntity.BATTERY_CHEM_LFP to "LFP",
+                        BikeEntity.BATTERY_CHEM_CUSTOM to strings.chemCustomLabel
+                    ).forEach { (code, label) ->
+                        val selected = chemistry == code
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (selected) palette.accent else palette.background,
+                            border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .clickable {
+                                    chemistry = code
+                                    if (code == BikeEntity.BATTERY_CHEM_NMC) {
+                                        ratedCyclesInput = BikeEntity.DEFAULT_NMC_RATED_CYCLES.toString()
+                                    } else if (code == BikeEntity.BATTERY_CHEM_LFP) {
+                                        ratedCyclesInput = BikeEntity.DEFAULT_LFP_RATED_CYCLES.toString()
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) palette.onAccent else palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = ratedCyclesInput,
+                        onValueChange = {
+                            ratedCyclesInput = it.filter { ch -> ch.isDigit() }.take(5)
+                            if (chemistry != BikeEntity.BATTERY_CHEM_CUSTOM) {
+                                chemistry = BikeEntity.BATTERY_CHEM_CUSTOM
+                            }
+                        },
+                        label = { Text(strings.ratedCyclesLabel) },
+                        isError = ratedCyclesError,
+                        supportingText = if (ratedCyclesError) ({ Text("100–10000") }) else null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = initialCyclesInput,
+                        onValueChange = { initialCyclesInput = it },
+                        label = { Text(strings.initialCyclesLabel) },
+                        isError = initCyclesError,
+                        supportingText = if (initCyclesError) ({ Text("0–20000") }) else null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = chargerWattInput,
+                    onValueChange = { chargerWattInput = it.filter { ch -> ch.isDigit() }.take(5) },
+                    label = { Text(strings.chargerWattageLabel) },
+                    isError = chargerWattError,
+                    supportingText = if (chargerWattError) ({ Text("50–22000 W") }) else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -1123,7 +1246,16 @@ private fun BatteryConfigDialog(
                 enabled = canSave,
                 onClick = {
                     val tariff = if (tariffInput.isBlank()) 0 else parsedTariff!!.coerceAtLeast(0)
-                    onSave(parsedV!!, parsedAh!!, parsedWhKm!!, tariff)
+                    onSave(
+                        parsedV!!,
+                        parsedAh!!,
+                        parsedWhKm!!,
+                        tariff,
+                        chemistry,
+                        parsedRatedCycles!!,
+                        parsedInitCycles ?: 0.0,
+                        parsedChargerWatt ?: 0
+                    )
                 }
             ) {
                 Text(strings.saveAction)

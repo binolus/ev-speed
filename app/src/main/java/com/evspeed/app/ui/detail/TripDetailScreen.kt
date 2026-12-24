@@ -167,7 +167,7 @@ fun TripDetailScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = safeBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = strings.backContentDesc,
@@ -458,14 +458,6 @@ fun TripDetailScreen(
                             EvSpeedWidgetProvider.requestUpdate(context)
                         }
                     }
-                )
-            }
-
-            if (shareError != null) {
-                Text(
-                    text = shareError.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.dangerText
                 )
             }
 

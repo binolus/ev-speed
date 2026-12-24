@@ -12,7 +12,7 @@ import android.os.VibratorManager
 class RideAlertController(context: Context) {
 
     private val appContext = context.applicationContext
-    private var lastSpeedAlertAtMillis = 0L
+    private var lastSpeedAlertAtMillis = -SPEED_ALERT_COOLDOWN_MS
     private var lowBatteryAlertedThisTrip = false
     private var wasRecording = false
 
@@ -26,7 +26,7 @@ class RideAlertController(context: Context) {
     ) {
         if (isRecording && !wasRecording) {
             lowBatteryAlertedThisTrip = false
-            lastSpeedAlertAtMillis = 0L
+            lastSpeedAlertAtMillis = -SPEED_ALERT_COOLDOWN_MS
         }
         wasRecording = isRecording
 

@@ -55,13 +55,18 @@ data class AppSettings(
     val showCockpitBattery: Boolean = true,
     val showCockpitRange: Boolean = true,
     val showCockpitAvgEfficiency: Boolean = true,
-    val riderSimExpiryMillis: Long? = null
+    val riderSimExpiryMillis: Long? = null,
+    val petrolKmPerLiter: Double = DEFAULT_PETROL_KM_PER_LITER,
+    val petrolPriceIdrPerLiter: Long = DEFAULT_PETROL_PRICE_IDR_PER_LITER,
+    val chargingPresetsSeeded: Boolean = false
 ) {
     val batteryCapacityWh: Double
         get() = (batteryVoltage * batteryAh).coerceAtLeast(0.0)
 
     companion object {
         const val DEFAULT_GITHUB_REPO = "binolus/ev-speed"
+        const val DEFAULT_PETROL_KM_PER_LITER = 45.0
+        const val DEFAULT_PETROL_PRICE_IDR_PER_LITER = 10_000L
     }
 }
 
@@ -105,6 +110,9 @@ object AppPreferences {
     private const val KEY_SHOW_COCKPIT_AVG_EFFICIENCY = "show_cockpit_avg_efficiency"
     private const val KEY_LAST_SERVICE_NOTIFY_MILLIS = "last_service_notify_millis"
     private const val KEY_RIDER_SIM_EXPIRY_MILLIS = "rider_sim_expiry_millis"
+    private const val KEY_PETROL_KM_PER_LITER = "petrol_km_per_liter"
+    private const val KEY_PETROL_PRICE_IDR_PER_LITER = "petrol_price_idr_per_liter"
+    private const val KEY_CHARGING_PRESETS_SEEDED = "charging_presets_seeded"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -175,7 +183,15 @@ object AppPreferences {
             showCockpitBattery = sp.getBoolean(KEY_SHOW_COCKPIT_BATTERY, true),
             showCockpitRange = sp.getBoolean(KEY_SHOW_COCKPIT_RANGE, true),
             showCockpitAvgEfficiency = sp.getBoolean(KEY_SHOW_COCKPIT_AVG_EFFICIENCY, true),
-            riderSimExpiryMillis = sp.getLong(KEY_RIDER_SIM_EXPIRY_MILLIS, 0L).takeIf { it > 0L }
+            riderSimExpiryMillis = sp.getLong(KEY_RIDER_SIM_EXPIRY_MILLIS, 0L).takeIf { it > 0L },
+            petrolKmPerLiter = Double.fromBits(
+                sp.getLong(KEY_PETROL_KM_PER_LITER, AppSettings.DEFAULT_PETROL_KM_PER_LITER.toBits())
+            ).let { if (it.isFinite() && it in 5.0..200.0) it else AppSettings.DEFAULT_PETROL_KM_PER_LITER },
+            petrolPriceIdrPerLiter = sp.getLong(
+                KEY_PETROL_PRICE_IDR_PER_LITER,
+                AppSettings.DEFAULT_PETROL_PRICE_IDR_PER_LITER
+            ).let { if (it in 1_000L..100_000L) it else AppSettings.DEFAULT_PETROL_PRICE_IDR_PER_LITER },
+            chargingPresetsSeeded = sp.getBoolean(KEY_CHARGING_PRESETS_SEEDED, false)
         )
     }
 
@@ -202,8 +218,8 @@ object AppPreferences {
     }
 
     fun setBatterySpec(voltage: Double, ah: Double) {
-        val safeV = voltage.coerceIn(12.0, 200.0)
-        val safeAh = ah.coerceIn(1.0, 500.0)
+        val safeV = if (voltage.isFinite()) voltage.coerceIn(12.0, 200.0) else 72.0
+        val safeAh = if (ah.isFinite()) ah.coerceIn(1.0, 500.0) else 48.0
         prefs?.edit()
             ?.putLong(KEY_BATTERY_VOLTAGE, safeV.toRawBits())
             ?.putLong(KEY_BATTERY_AH, safeAh.toRawBits())
@@ -212,7 +228,7 @@ object AppPreferences {
     }
 
     fun setAvgWhPerKm(whPerKm: Double) {
-        val safe = whPerKm.coerceIn(5.0, 120.0)
+        val safe = if (whPerKm.isFinite()) whPerKm.coerceIn(5.0, 120.0) else 24.0
         prefs?.edit()?.putLong(KEY_AVG_WH_PER_KM, safe.toRawBits())?.apply()
         _settings.update { it.copy(avgWhPerKm = safe) }
     }
@@ -377,6 +393,26 @@ object AppPreferences {
             prefs?.edit()?.remove(KEY_RIDER_SIM_EXPIRY_MILLIS)?.apply()
         }
         _settings.update { it.copy(riderSimExpiryMillis = safe) }
+    }
+
+    fun setPetrolBaseline(kmPerLiter: Double, priceIdrPerLiter: Long) {
+        val safeKmL = if (kmPerLiter.isFinite()) kmPerLiter.coerceIn(5.0, 200.0) else AppSettings.DEFAULT_PETROL_KM_PER_LITER
+        val safePrice = priceIdrPerLiter.coerceIn(1_000L, 100_000L)
+        prefs?.edit()
+            ?.putLong(KEY_PETROL_KM_PER_LITER, safeKmL.toRawBits())
+            ?.putLong(KEY_PETROL_PRICE_IDR_PER_LITER, safePrice)
+            ?.apply()
+        _settings.update {
+            it.copy(
+                petrolKmPerLiter = safeKmL,
+                petrolPriceIdrPerLiter = safePrice
+            )
+        }
+    }
+
+    fun markChargingPresetsSeeded() {
+        prefs?.edit()?.putBoolean(KEY_CHARGING_PRESETS_SEEDED, true)?.apply()
+        _settings.update { it.copy(chargingPresetsSeeded = true) }
     }
 
     fun getLastServiceNotifyMillis(): Long {

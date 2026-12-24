@@ -54,7 +54,8 @@ object ReleaseNotesParser {
 
             if (skippingTechnical) continue
 
-            val isSubBullet = rawLine.startsWith("  -") || rawLine.startsWith("  *") || rawLine.startsWith("\t-")
+            val isSubBullet = rawLine.startsWith("  -") || rawLine.startsWith("  *") ||
+                rawLine.startsWith("    -") || rawLine.startsWith("    *") || rawLine.startsWith("\t-")
             if (isSubBullet) {
                 val content = trimmed.removePrefix("-").removePrefix("*").trim()
                 if (content.isNotEmpty()) {

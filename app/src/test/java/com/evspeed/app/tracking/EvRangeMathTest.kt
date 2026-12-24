@@ -1,5 +1,6 @@
 package com.evspeed.app.tracking
 
+import com.evspeed.app.data.ChargingLogEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -144,5 +145,84 @@ class EvRangeMathTest {
         )!!
         assertEquals(26.0, weighted, 0.001)
         assertNull(EvRangeMath.computeWeightedActualWhPerKm(emptyList()))
+    }
+
+    @Test
+    fun `computes charging analytics smart plug efficiency and loss`() {
+        val capWh = 3456.0
+        val logs = listOf(
+            // Auto-estimated session (20% -> 100% = 2.7648 kWh theoretical, logged 2.76) -> excluded from smart-plug eff
+            ChargingLogEntity(
+                id = 1L, chargedAtMillis = 1000L, startSocPct = 20, endSocPct = 100,
+                energyKwh = 2.76, tariffIdrPerKwh = 1700, costIdr = 4692L, durationMinutes = 180, odometerKm = 100.0
+            ),
+            // Smart-plug session (20% -> 100% = 2.7648 kWh battery, wall meter 3.20 kWh)
+            ChargingLogEntity(
+                id = 2L, chargedAtMillis = 2000L, startSocPct = 20, endSocPct = 100,
+                energyKwh = 3.20, tariffIdrPerKwh = 2000, costIdr = 6400L, durationMinutes = 200, odometerKm = 200.0
+            )
+        )
+        val summary = EvRangeMath.computeChargingAnalytics(logs, capWh)
+        assertEquals(2, summary.sessionCount)
+        assertEquals(5.96, summary.totalEnergyKwh, 0.001)
+        assertEquals(11_092L, summary.totalCostIdr)
+        assertEquals(1861L, summary.avgTariffIdrPerKwh)
+        assertEquals(1, summary.smartPlugSessionCount)
+        assertEquals(86.4, summary.chargerEfficiencyPct!!, 0.1)
+        assertEquals(0.4352, summary.totalLossKwh!!, 0.001)
+    }
+
+    @Test
+    fun `computes equivalent full cycles and battery health estimate`() {
+        val logs = listOf(
+            ChargingLogEntity(
+                id = 1L, chargedAtMillis = 1000L, startSocPct = 20, endSocPct = 100,
+                energyKwh = 2.8, tariffIdrPerKwh = 1700, costIdr = 4760L, durationMinutes = 180, odometerKm = 100.0
+            ),
+            ChargingLogEntity(
+                id = 2L, chargedAtMillis = 2000L, startSocPct = 50, endSocPct = 90,
+                energyKwh = 1.4, tariffIdrPerKwh = 1700, costIdr = 2380L, durationMinutes = 90, odometerKm = 150.0
+            )
+        )
+        val efc = EvRangeMath.computeEquivalentFullCycles(initialCycles = 10.0, logs = logs)
+        assertEquals(11.2, efc, 0.001)
+
+        // At 400 / 800 cycles -> 90% SOH (linear to 80% at ratedCycles)
+        assertEquals(90.0, EvRangeMath.estimateBatteryHealthPct(400.0, 800), 0.001)
+        assertEquals(80.0, EvRangeMath.estimateBatteryHealthPct(800.0, 800), 0.001)
+    }
+
+    @Test
+    fun `estimates charge time wall kWh and cost accurately`() {
+        // 50% -> 100% of 3456 Wh = 1728 Wh bat; / 0.85 = 2032.94 Wh wall; @ 840W -> ~145 min
+        val est = EvRangeMath.estimateChargeTime(
+            currentSocPct = 50,
+            targetSocPct = 100,
+            capacityWh = 3456.0,
+            chargerWattage = 840,
+            tariffIdrPerKwh = 1700,
+            efficiencyFraction = 0.85
+        )
+        assertEquals(1.728, est.batteryKwhNeeded, 0.001)
+        assertEquals(2.0329, est.estimatedWallKwh, 0.001)
+        assertEquals(145, est.durationMinutes)
+        assertEquals(3456L, est.estimatedCostIdr)
+
+        // Already at/above target -> 0
+        val noop = EvRangeMath.estimateChargeTime(90, 80, 3456.0, 840, 1700)
+        assertEquals(0, noop.durationMinutes)
+        assertEquals(0.0, noop.estimatedWallKwh, 0.001)
+    }
+
+    @Test
+    fun `guards NaN and negative inputs safely`() {
+        assertEquals(24.0, EvRangeMath.blendWhPerKmBaseline(24.0, Double.NaN, 10.0), 0.001)
+        assertEquals(80, EvRangeMath.estimateRemainingSocPct(80, 10.0, 24.0, Double.NaN))
+        assertEquals(0.0, EvRangeMath.estimateRemainingRangeKm(80, Double.NaN, 3456.0), 0.001)
+        assertEquals(0.0, EvRangeMath.calculateChargeKwh(20, 80, Double.NaN), 0.001)
+        assertNull(EvRangeMath.estimatePanelSpeedKmh(40f, Float.NaN, 50f))
+        assertEquals(0.0, EvRangeMath.estimateCo2SavedKg(50.0, 45.0, -2.0), 0.001)
+        val savings = EvRangeMath.calculateEvVsPetrolSavings(100.0, 5000L, 45.0, -10_000L)
+        assertEquals(0L, savings.petrolEquivalentCostIdr)
     }
 }

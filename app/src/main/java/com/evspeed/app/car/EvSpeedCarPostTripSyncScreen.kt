@@ -4,6 +4,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
@@ -36,10 +37,14 @@ class EvSpeedCarPostTripSyncScreen(
     private val maxSoc: Int = (startSocPct ?: 100).coerceIn(1, 100)
     private var endSocPct: Int = initialEndSocPct.coerceIn(0, maxSoc)
     private val minusIcon: CarIcon by lazy {
-        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus)).build()
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_minus))
+            .setTint(CarColor.DEFAULT)
+            .build()
     }
     private val plusIcon: CarIcon by lazy {
-        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus)).build()
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_plus))
+            .setTint(CarColor.DEFAULT)
+            .build()
     }
 
     override fun onGetTemplate(): Template {

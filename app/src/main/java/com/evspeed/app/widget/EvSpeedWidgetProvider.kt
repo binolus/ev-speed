@@ -68,11 +68,15 @@ class EvSpeedWidgetProvider : AppWidgetProvider() {
                 AppPreferences.init(context)
                 val isRecording = TrackingRepository.uiState.value.isRecording
                 if (isRecording) {
-                    LocationTrackingService.sendAction(
-                        context = context,
-                        action = LocationTrackingService.ACTION_STOP_RECORDING,
-                        foreground = false
-                    )
+                    runCatching {
+                        LocationTrackingService.sendAction(
+                            context = context,
+                            action = LocationTrackingService.ACTION_STOP_RECORDING,
+                            foreground = false
+                        )
+                    }.onFailure {
+                        requestUpdate(context)
+                    }
                 } else {
                     val settings = AppPreferences.settings.value
                     val db = AppDatabase.getInstance(context)

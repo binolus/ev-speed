@@ -11,6 +11,7 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -44,13 +45,19 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
     private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val lightModeIcon: CarIcon by lazy {
-        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_light_mode)).build()
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_light_mode))
+            .setTint(CarColor.DEFAULT)
+            .build()
     }
     private val darkModeIcon: CarIcon by lazy {
-        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_dark_mode)).build()
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_dark_mode))
+            .setTint(CarColor.DEFAULT)
+            .build()
     }
     private val stopIcon: CarIcon by lazy {
-        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_stop)).build()
+        CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_stop))
+            .setTint(CarColor.DEFAULT)
+            .build()
     }
 
     private var surfaceContainer: SurfaceContainer? = null
@@ -108,15 +115,19 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                         currentBaselineWhKm = bike.avgWhPerKm,
                         autoCalibrateEnabled = settingsNow.autoCalibrateWhKm,
                         onSave = { newEndSoc, newWhKm ->
-                            val updatedWh = newWhKm ?: bike.avgWhPerKm
-                            if (bike.id == 1L || bike.id == AppPreferences.settings.value.activeBikeId) {
+                            if (bike.id == AppPreferences.settings.value.activeBikeId) {
                                 AppPreferences.setLastSocPct(newEndSoc)
                                 if (newWhKm != null) AppPreferences.setAvgWhPerKm(newWhKm)
                             }
                             val appCtx = carContext.applicationContext
                             detachedIoScope.launch {
-                                tripDao.updateEndSocPct(trip.id, newEndSoc)
+                                tripDao.updateEndSocAndCalibration(
+                                    trip.id,
+                                    newEndSoc,
+                                    calibrated = newWhKm != null
+                                )
                                 val freshBike = bikeDao.getBikeByIdOnce(bike.id) ?: bike
+                                val updatedWh = newWhKm ?: freshBike.avgWhPerKm
                                 bikeDao.updateBike(
                                     freshBike.copy(
                                         lastSocPct = newEndSoc,
@@ -249,6 +260,13 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                             startSocPct = chosenSoc,
                             bikeId = targetBikeId
                         )
+                    }.onFailure {
+                        val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
+                        CarToast.makeText(
+                            carContext,
+                            if (isEnglish) "Unable to start recording on phone" else "Gagal mulai rekam di HP",
+                            CarToast.LENGTH_LONG
+                        ).show()
                     }
                 }
             )
@@ -263,6 +281,14 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                 action = LocationTrackingService.ACTION_STOP_RECORDING,
                 foreground = false
             )
+        }.onFailure {
+            awaitingAareStopSync = false
+            val isEnglish = AppPreferences.settings.value.language == AppLanguage.EN
+            CarToast.makeText(
+                carContext,
+                if (isEnglish) "Unable to stop recording" else "Gagal menghentikan rekaman",
+                CarToast.LENGTH_SHORT
+            ).show()
         }
     }
 

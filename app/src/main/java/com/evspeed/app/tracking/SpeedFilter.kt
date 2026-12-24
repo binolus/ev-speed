@@ -64,7 +64,7 @@ class SpeedFilter(
         recordRoute: Boolean,
         isAutoPaused: Boolean = false
     ): FilteredTelemetry {
-        if (accuracyMeters != null && accuracyMeters > maxAccuracyMeters) {
+        if (!lat.isFinite() || !lng.isFinite() || (accuracyMeters != null && (!accuracyMeters.isFinite() || accuracyMeters > maxAccuracyMeters))) {
             return FilteredTelemetry(
                 accepted = false,
                 speedKmh = smoothedSpeedKmh,

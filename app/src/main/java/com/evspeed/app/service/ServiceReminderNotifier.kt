@@ -68,11 +68,13 @@ object ServiceReminderNotifier {
                 }
             }
 
-            if (firstDueDoc == null) {
-                val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(bike, now, includeSim = false)
-                    .filter { it.urgency != DocUrgency.OK }
-                val doc = dueDocs.firstOrNull()
-                if (doc != null) {
+            val dueDocs = DocumentReminderEvaluator.evaluateBikeDocuments(bike, now, includeSim = false)
+                .filter { it.urgency != DocUrgency.OK }
+            for (doc in dueDocs) {
+                val isBetter = firstDueDoc == null ||
+                    doc.urgency.ordinal < firstDueDoc!!.third.ordinal ||
+                    (doc.urgency == firstDueDoc!!.third && doc.remainingDays < firstDueDocDays)
+                if (isBetter) {
                     val docName = when (doc.type) {
                         DocumentType.STNK_ANNUAL -> if (isEnglish) "Annual STNK Tax" else "Pajak STNK"
                         DocumentType.PLATE_5YEAR -> if (isEnglish) "5-Year Plate" else "Plat 5 Tahunan"
@@ -84,14 +86,19 @@ object ServiceReminderNotifier {
             }
         }
 
-        if (firstDueDoc == null) {
+        run {
             val effectiveSim = settings.riderSimExpiryMillis
                 ?: bikes.firstNotNullOfOrNull { it.simExpiryMillis }
             val simStatus = DocumentReminderEvaluator.evaluateExpiry(DocumentType.SIM_LICENSE, effectiveSim, now)
             if (simStatus != null && simStatus.urgency != DocUrgency.OK) {
-                val docName = if (isEnglish) "Driver's License (SIM)" else "SIM"
-                firstDueDoc = Triple(docName, settings.riderName, simStatus.urgency)
-                firstDueDocDays = simStatus.remainingDays
+                val isBetter = firstDueDoc == null ||
+                    simStatus.urgency.ordinal < firstDueDoc!!.third.ordinal ||
+                    (simStatus.urgency == firstDueDoc!!.third && simStatus.remainingDays < firstDueDocDays)
+                if (isBetter) {
+                    val docName = if (isEnglish) "Driver's License (SIM)" else "SIM"
+                    firstDueDoc = Triple(docName, settings.riderName, simStatus.urgency)
+                    firstDueDocDays = simStatus.remainingDays
+                }
             }
         }
 

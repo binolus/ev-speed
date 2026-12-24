@@ -2,6 +2,7 @@ package com.evspeed.app.backup
 
 import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.data.ChargingLogEntity
+import com.evspeed.app.data.ChargingPresetEntity
 import com.evspeed.app.data.ServiceItemEntity
 import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.data.TripEntity
@@ -17,6 +18,7 @@ data class BackupMergePlan(
     val serviceItemsToInsert: List<ServiceItemEntity>,
     val serviceLogsToInsert: List<ServiceLogEntity>,
     val chargingLogsToInsert: List<ChargingLogEntity>,
+    val chargingPresetsToInsert: List<ChargingPresetEntity> = emptyList(),
     val skippedDuplicates: Int
 )
 
@@ -32,7 +34,9 @@ object BackupMerger {
         incomingTrips: List<TripEntity>,
         incomingServiceItems: List<ServiceItemEntity>,
         incomingServiceLogs: List<ServiceLogEntity>,
-        incomingChargingLogs: List<ChargingLogEntity>
+        incomingChargingLogs: List<ChargingLogEntity>,
+        existingChargingPresets: List<ChargingPresetEntity> = emptyList(),
+        incomingChargingPresets: List<ChargingPresetEntity> = emptyList()
     ): BackupMergePlan {
         var skipped = 0
 
@@ -41,11 +45,11 @@ object BackupMerger {
         val bikesToInsert = ArrayList<BikeEntity>()
         var nextBikeId = (existingBikes.maxOfOrNull { it.id } ?: 0L) + 1L
 
-        val availableExistingBikes = existingBikes.toMutableList()
+        val existingBikePool = existingBikes.toList()
         for (incBike in incomingBikes) {
             val incName = incBike.name.trim().lowercase()
             val incPlate = incBike.plateNumber.trim().lowercase()
-            val match = availableExistingBikes.firstOrNull { ex ->
+            val match = existingBikePool.firstOrNull { ex ->
                 val exName = ex.name.trim().lowercase()
                 val exPlate = ex.plateNumber.trim().lowercase()
                 if (incPlate.isNotEmpty() && exPlate.isNotEmpty()) {
@@ -62,7 +66,6 @@ object BackupMerger {
                 bikeIdMap[incBike.id] = assignedId
                 val newBike = incBike.copy(id = assignedId)
                 bikesToInsert.add(newBike)
-                availableExistingBikes.add(newBike)
             }
         }
 
@@ -145,12 +148,27 @@ object BackupMerger {
             }
         }
 
+        // 6. Deduplicate charging presets by normalized label
+        val existingPresetLabels = existingChargingPresets
+            .mapTo(HashSet()) { it.label.trim().lowercase() }
+        val presetsToInsert = ArrayList<ChargingPresetEntity>()
+        for (preset in incomingChargingPresets) {
+            val key = preset.label.trim().lowercase()
+            if (key.isEmpty()) continue
+            if (existingPresetLabels.add(key)) {
+                presetsToInsert.add(preset.copy(id = 0L))
+            } else {
+                skipped++
+            }
+        }
+
         return BackupMergePlan(
             bikesToInsert = bikesToInsert,
             tripsToInsert = tripsToInsert,
             serviceItemsToInsert = serviceItemsToInsert,
             serviceLogsToInsert = serviceLogsToInsert,
             chargingLogsToInsert = chargingLogsToInsert,
+            chargingPresetsToInsert = presetsToInsert,
             skippedDuplicates = skipped
         )
     }

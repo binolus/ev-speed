@@ -43,7 +43,7 @@ fun ReleaseNotesView(
                                 SpanStyle(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
-                                    color = palette.accent
+                                    color = palette.accentText
                                 )
                             )
                             append(seg.text)

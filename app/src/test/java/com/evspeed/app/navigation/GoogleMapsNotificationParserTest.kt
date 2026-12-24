@@ -115,4 +115,25 @@ class GoogleMapsNotificationParserTest {
         assertEquals(ManeuverDirection.STRAIGHT, id.direction)
         assertEquals("09:15", id.etaText)
     }
+
+    @Test
+    fun parse_midRouteTujuanAndSharpIndonesianTurns() {
+        val straight = GoogleMapsNotificationParser.parse(
+            title = "500 m · Lurus terus",
+            text = "Menuju tujuan Alun-alun"
+        )!!
+        assertEquals(ManeuverDirection.STRAIGHT, straight.direction)
+
+        val sharpLeft = GoogleMapsNotificationParser.parse(
+            title = "100 m · Belok tajam ke kiri",
+            text = "Jl. Asia Afrika"
+        )!!
+        assertEquals(ManeuverDirection.SHARP_LEFT, sharpLeft.direction)
+
+        val sharpRight = GoogleMapsNotificationParser.parse(
+            title = "80 m · Belok tajam ke kanan",
+            text = "Jl. Braga"
+        )!!
+        assertEquals(ManeuverDirection.SHARP_RIGHT, sharpRight.direction)
+    }
 }

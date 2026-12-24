@@ -36,6 +36,7 @@ object BackupManager {
             val items = db.serviceDao().getAllItemsOnce()
             val logs = db.serviceDao().getAllLogsOnce()
             val chargingLogs = db.chargingDao().getAllLogsOnce()
+            val chargingPresets = db.chargingPresetDao().getAllPresetsOnce()
 
             val payload = BackupPayload(
                 exportedAtMillis = System.currentTimeMillis(),
@@ -70,15 +71,19 @@ object BackupManager {
                 showCockpitRange = settings.showCockpitRange,
                 showCockpitAvgEfficiency = settings.showCockpitAvgEfficiency,
                 riderSimExpiryMillis = settings.riderSimExpiryMillis,
+                petrolKmPerLiter = settings.petrolKmPerLiter,
+                petrolPriceIdrPerLiter = settings.petrolPriceIdrPerLiter,
                 bikes = bikes,
                 trips = trips,
                 serviceItems = items,
                 serviceLogs = logs,
-                chargingLogs = chargingLogs
+                chargingLogs = chargingLogs,
+                chargingPresets = chargingPresets,
+                hasChargingPresets = true
             )
             val json = BackupCodec.encode(payload)
 
-            val outStream = (context.contentResolver.openOutputStream(uri, "wt")
+            val outStream = (runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
                 ?: context.contentResolver.openOutputStream(uri))
                 ?: throw IllegalStateException("Cannot write to selected file URI.")
             outStream.use { stream ->
@@ -118,6 +123,7 @@ object BackupManager {
             val tripDao = db.tripDao()
             val serviceDao = db.serviceDao()
             val chargingDao = db.chargingDao()
+            val chargingPresetDao = db.chargingPresetDao()
 
             val effectiveBikes = if (payload.bikes.isNotEmpty()) {
                 payload.bikes
@@ -156,13 +162,16 @@ object BackupManager {
                         incomingTrips = payload.trips,
                         incomingServiceItems = payload.serviceItems,
                         incomingServiceLogs = payload.serviceLogs,
-                        incomingChargingLogs = payload.chargingLogs
+                        incomingChargingLogs = payload.chargingLogs,
+                        existingChargingPresets = chargingPresetDao.getAllPresetsOnce(),
+                        incomingChargingPresets = payload.chargingPresets
                     )
                     if (plan.bikesToInsert.isNotEmpty()) bikeDao.insertBikes(plan.bikesToInsert)
                     if (plan.tripsToInsert.isNotEmpty()) tripDao.insertTrips(plan.tripsToInsert)
                     if (plan.serviceItemsToInsert.isNotEmpty()) serviceDao.insertItems(plan.serviceItemsToInsert)
                     if (plan.serviceLogsToInsert.isNotEmpty()) serviceDao.insertLogs(plan.serviceLogsToInsert)
                     if (plan.chargingLogsToInsert.isNotEmpty()) chargingDao.insertLogs(plan.chargingLogsToInsert)
+                    if (plan.chargingPresetsToInsert.isNotEmpty()) chargingPresetDao.insertPresets(plan.chargingPresetsToInsert)
 
                     insertedBikes = plan.bikesToInsert.size
                     insertedTrips = plan.tripsToInsert.size
@@ -191,6 +200,10 @@ object BackupManager {
                 serviceDao.clearAllItems()
                 serviceDao.clearAllLogs()
                 chargingDao.clearAllLogs()
+                val shouldReplacePresets = payload.hasChargingPresets || payload.chargingPresets.isNotEmpty()
+                if (shouldReplacePresets) {
+                    chargingPresetDao.clearAllPresets()
+                }
 
                 bikeDao.insertBikes(effectiveBikes)
                 if (payload.trips.isNotEmpty()) {
@@ -204,6 +217,9 @@ object BackupManager {
                 }
                 if (payload.chargingLogs.isNotEmpty()) {
                     chargingDao.insertLogs(payload.chargingLogs)
+                }
+                if (payload.chargingPresets.isNotEmpty()) {
+                    chargingPresetDao.insertPresets(payload.chargingPresets)
                 }
             }
             oldBikePhotos.forEach { AvatarStorage.deletePhoto(it) }
@@ -239,6 +255,10 @@ object BackupManager {
             AppPreferences.setShowCockpitAvgEfficiency(payload.showCockpitAvgEfficiency)
             val fallbackSim = payload.riderSimExpiryMillis ?: effectiveBikes.firstNotNullOfOrNull { it.simExpiryMillis }
             AppPreferences.setRiderSimExpiryMillis(fallbackSim)
+            AppPreferences.setPetrolBaseline(payload.petrolKmPerLiter, payload.petrolPriceIdrPerLiter)
+            if (payload.hasChargingPresets || payload.chargingPresets.isNotEmpty()) {
+                AppPreferences.markChargingPresetsSeeded()
+            }
             AppPreferences.setOnboardingCompleted(true)
             AppPreferences.markBikeSettingsMigrated()
             AppPreferences.markEvItemsSeeded()

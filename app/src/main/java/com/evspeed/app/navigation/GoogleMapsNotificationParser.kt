@@ -108,7 +108,8 @@ object GoogleMapsNotificationParser {
         val direction = if (fromInstruction != ManeuverDirection.STRAIGHT) {
             fromInstruction
         } else {
-            inferDirection(listOf(cleanInstruction, cleanTitle, cleanText, cleanBig).joinToString(" "))
+            val poolDir = inferDirection(listOf(cleanInstruction, cleanTitle, cleanText, cleanBig).joinToString(" "))
+            if (poolDir == ManeuverDirection.ARRIVE) ManeuverDirection.STRAIGHT else poolDir
         }
 
         return ParsedNavigationPayload(
@@ -145,13 +146,13 @@ object GoogleMapsNotificationParser {
                 ManeuverDirection.UTURN
             lower.contains("bundaran") || lower.contains("roundabout") || lower.contains("rotary") ->
                 ManeuverDirection.ROUNDABOUT
-            lower.contains("belok tajam kiri") || lower.contains("sharp left") ->
+            lower.contains("belok tajam kiri") || lower.contains("belok tajam ke kiri") || lower.contains("tajam ke kiri") || lower.contains("sharp left") ->
                 ManeuverDirection.SHARP_LEFT
-            lower.contains("belok tajam kanan") || lower.contains("sharp right") ->
+            lower.contains("belok tajam kanan") || lower.contains("belok tajam ke kanan") || lower.contains("tajam ke kanan") || lower.contains("sharp right") ->
                 ManeuverDirection.SHARP_RIGHT
-            lower.contains("agak ke kiri") || lower.contains("slight left") || lower.contains("keep left") || lower.contains("tetap di kiri") ->
+            lower.contains("agak ke kiri") || lower.contains("agak kiri") || lower.contains("slight left") || lower.contains("keep left") || lower.contains("tetap di kiri") ->
                 ManeuverDirection.SLIGHT_LEFT
-            lower.contains("agak ke kanan") || lower.contains("slight right") || lower.contains("keep right") || lower.contains("tetap di kanan") ->
+            lower.contains("agak ke kanan") || lower.contains("agak kanan") || lower.contains("slight right") || lower.contains("keep right") || lower.contains("tetap di kanan") ->
                 ManeuverDirection.SLIGHT_RIGHT
             lower.contains("belok kiri") || lower.contains("turn left") || lower.contains("ke kiri") || lower.endsWith(" left") ->
                 ManeuverDirection.LEFT

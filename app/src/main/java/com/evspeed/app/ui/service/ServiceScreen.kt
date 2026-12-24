@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +70,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evspeed.app.data.AppDatabase
 import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
+import com.evspeed.app.data.BikeEntity
 import com.evspeed.app.data.ChargingLogEntity
+import com.evspeed.app.data.ChargingPresetEntity
 import com.evspeed.app.data.ServiceItemEntity
 import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.service.ServiceStatus
@@ -85,6 +91,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -97,6 +105,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val db = remember(context) { AppDatabase.getInstance(context) }
     val serviceDao = remember(db) { db.serviceDao() }
     val chargingDao = remember(db) { db.chargingDao() }
+    val chargingPresetDao = remember(db) { db.chargingPresetDao() }
     val tripDao = remember(db) { db.tripDao() }
     val bikeDao = remember(db) { db.bikeDao() }
     val scope = rememberCoroutineScope()
@@ -108,11 +117,29 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     val items by serviceDao.observeItemsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
     val logs by serviceDao.observeLogsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
     val chargingLogs by chargingDao.observeLogsByBike(activeBikeId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val chargingPresets by chargingPresetDao.observeAllPresets().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val baseOdoKm = activeBike?.baseOdometerKm ?: settings.baseOdometerKm
     val batteryCapWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
     val gpsKm = (gpsMetersNullable ?: 0.0) / 1000.0
     val currentOdoKm = baseOdoKm + gpsKm
+
+    // Seed default charging presets once
+    LaunchedEffect(settings.chargingPresetsSeeded) {
+        if (!settings.chargingPresetsSeeded) {
+            withContext(Dispatchers.IO) {
+                if (chargingPresetDao.getAllPresetsOnce().isEmpty()) {
+                    chargingPresetDao.insertPresets(
+                        ChargingPresetEntity.defaultPresets(
+                            language = settings.language,
+                            defaultPlnTariff = settings.electricityTariffIdr
+                        )
+                    )
+                }
+                AppPreferences.markChargingPresetsSeeded()
+            }
+        }
+    }
 
     // Seed 8 default EV items for the primary bike if not yet seeded
     LaunchedEffect(activeBikeId, settings.evItemsSeeded) {
@@ -135,8 +162,10 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var chargingPeriod by rememberSaveable { mutableIntStateOf(0) } // 0 = This Month, 1 = All Time
     var showAddDialog by remember { mutableStateOf(false) }
     var showAddChargeDialog by remember { mutableStateOf(false) }
+    var showManagePresetsDialog by remember { mutableStateOf(false) }
     var showBaseOdoDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<ServiceItemEntity?>(null) }
     var itemToLog by remember { mutableStateOf<ServiceItemEntity?>(null) }
@@ -489,65 +518,90 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                 }
             }
             else -> {
-                val totalKwh = remember(chargingLogs) { chargingLogs.sumOf { if (it.energyKwh.isFinite() && it.energyKwh >= 0.0) it.energyKwh else 0.0 } }
-                val totalCost = remember(chargingLogs) { chargingLogs.sumOf { it.costIdr.coerceAtLeast(0L) } }
+                val zone = remember { ZoneId.systemDefault() }
+                val monthStartMillis = remember(todayEpochDay) {
+                    ZonedDateTime.now(zone).withDayOfMonth(1).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+                }
+                val periodChargingLogs = remember(chargingLogs, chargingPeriod, monthStartMillis) {
+                    if (chargingPeriod == 0) chargingLogs.filter { it.chargedAtMillis >= monthStartMillis } else chargingLogs
+                }
+                val periodAnalytics = remember(periodChargingLogs, batteryCapWh) {
+                    EvRangeMath.computeChargingAnalytics(periodChargingLogs, batteryCapWh)
+                }
+                val allTimeAnalytics = remember(chargingLogs, batteryCapWh) {
+                    EvRangeMath.computeChargingAnalytics(chargingLogs, batteryCapWh)
+                }
+                val effectiveEfficiency = remember(allTimeAnalytics.chargerEfficiencyPct) {
+                    val pct = allTimeAnalytics.chargerEfficiencyPct
+                    if (pct != null && pct in 60.0..98.0) pct / 100.0 else EvRangeMath.DEFAULT_CHARGER_EFFICIENCY
+                }
+                val initialCycles = activeBike?.initialBatteryCycles ?: 0.0
+                val ratedCycles = activeBike?.ratedCycles ?: BikeEntity.DEFAULT_NMC_RATED_CYCLES
+                val chemistry = activeBike?.batteryChemistry ?: BikeEntity.BATTERY_CHEM_NMC
+                val efc = remember(initialCycles, chargingLogs) {
+                    EvRangeMath.computeEquivalentFullCycles(initialCycles, chargingLogs)
+                }
+                val estSohPct = remember(efc, ratedCycles) {
+                    EvRangeMath.estimateBatteryHealthPct(efc, ratedCycles)
+                }
+                val bikeLastSoc = activeBike?.lastSocPct ?: settings.lastSocPct
+                val bikeChargerWatt = activeBike?.chargerWattage ?: 0
 
-                if (chargingLogs.isEmpty()) {
-                    EmptyServiceBlock(
-                        title = strings.emptyChargingTitle,
-                        body = strings.emptyChargingBody,
-                        actionLabel = strings.logChargeAction,
-                        onAction = { showAddChargeDialog = true }
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        item(key = "charging_summary") {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = palette.surface,
-                                border = BorderStroke(1.dp, palette.border),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = strings.totalChargingEnergyLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textSecondary
-                                        )
-                                        Text(
-                                            text = "${Formatters.formatDecimal(totalKwh, 2, settings.language)} kWh",
-                                            style = TabularMetricStyle.copy(fontSize = 18.sp),
-                                            color = palette.accentText
-                                        )
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = strings.totalChargingCostLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textSecondary
-                                        )
-                                        Text(
-                                            text = Formatters.formatRupiah(totalCost, settings.language),
-                                            style = TabularMetricStyle.copy(fontSize = 18.sp),
-                                            color = palette.textPrimary
-                                        )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    item(key = "charging_analytics_card") {
+                        ChargingAnalyticsCard(
+                            summary = periodAnalytics,
+                            selectedPeriod = chargingPeriod,
+                            onPeriodChange = { chargingPeriod = it },
+                            language = settings.language
+                        )
+                    }
+
+                    item(key = "battery_health_card") {
+                        BatteryHealthCard(
+                            chemistry = chemistry,
+                            efc = efc,
+                            ratedCycles = ratedCycles,
+                            estSohPct = estSohPct,
+                            language = settings.language
+                        )
+                    }
+
+                    item(key = "charge_time_calculator_card") {
+                        ChargeTimeCalculatorCard(
+                            bikeId = activeBikeId,
+                            initialSocPct = bikeLastSoc,
+                            capacityWh = batteryCapWh,
+                            savedChargerWattage = bikeChargerWatt,
+                            tariffIdrPerKwh = settings.electricityTariffIdr,
+                            efficiencyFraction = effectiveEfficiency,
+                            isMeasuredEfficiency = allTimeAnalytics.chargerEfficiencyPct?.let { it in 60.0..98.0 } == true,
+                            language = settings.language,
+                            onSaveChargerWattage = { watt ->
+                                scope.launch(Dispatchers.IO) {
+                                    val freshBike = bikeDao.getBikeByIdOnce(activeBikeId) ?: activeBike
+                                    if (freshBike != null) {
+                                        bikeDao.updateBike(freshBike.copy(chargerWattage = watt))
                                     }
                                 }
                             }
-                        }
+                        )
+                    }
 
+                    if (chargingLogs.isEmpty()) {
+                        item(key = "charging_empty_block") {
+                            EmptyServiceBlock(
+                                title = strings.emptyChargingTitle,
+                                body = strings.emptyChargingBody,
+                                actionLabel = strings.logChargeAction,
+                                onAction = { showAddChargeDialog = true }
+                            )
+                        }
+                    } else {
                         items(chargingLogs, key = { it.id }) { charge ->
                             Column {
                                 ChargingLogRow(
@@ -560,7 +614,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
                             }
                         }
                         item(key = "export_charging_csv") {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             OutlinedButton(
                                 onClick = {
                                     exportError = null
@@ -652,6 +706,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             currentOdometerKm = currentOdoKm,
             latestLat = currentTracking.lastLat,
             latestLng = currentTracking.lastLng,
+            presets = chargingPresets,
+            onManagePresets = { showManagePresetsDialog = true },
             onDismiss = { showAddChargeDialog = false },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
@@ -695,6 +751,8 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             currentOdometerKm = editing.odometerKm,
             latestLat = currentTracking.lastLat,
             latestLng = currentTracking.lastLng,
+            presets = chargingPresets,
+            onManagePresets = { showManagePresetsDialog = true },
             initialLog = editing,
             onDismiss = { chargeToEdit = null },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
@@ -890,6 +948,29 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             dismissButton = {
                 TextButton(onClick = { logToDelete = null }) {
                     Text(strings.cancelAction)
+                }
+            }
+        )
+    }
+
+    if (showManagePresetsDialog) {
+        ManageChargingPresetsDialog(
+            presets = chargingPresets,
+            defaultPlnTariff = settings.electricityTariffIdr,
+            language = settings.language,
+            onDismiss = { showManagePresetsDialog = false },
+            onSavePreset = { preset ->
+                scope.launch(Dispatchers.IO) {
+                    if (preset.id == 0L) {
+                        chargingPresetDao.insertPreset(preset)
+                    } else {
+                        chargingPresetDao.updatePreset(preset)
+                    }
+                }
+            },
+            onDeletePreset = { presetId ->
+                scope.launch(Dispatchers.IO) {
+                    chargingPresetDao.deletePresetById(presetId)
                 }
             }
         )
@@ -1233,6 +1314,11 @@ private fun ChargingLogRow(
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = palette.textSecondary
             )
+            Text(
+                text = "${strings.odoShortPrefix} ${Formatters.formatOdometerKm(charge.odometerKm, language)} km",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = palette.textSecondary
+            )
             if (charge.locationLabel.isNotBlank() || (charge.latitude != null && charge.longitude != null)) {
                 val pinCoords = if (charge.latitude != null && charge.longitude != null) {
                     String.format(Locale.US, "%.4f, %.4f", charge.latitude, charge.longitude)
@@ -1572,6 +1658,7 @@ private fun LogServiceDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddChargeDialog(
     capacityWh: Double,
@@ -1579,6 +1666,8 @@ private fun AddChargeDialog(
     currentOdometerKm: Double,
     latestLat: Double?,
     latestLng: Double?,
+    presets: List<ChargingPresetEntity> = emptyList(),
+    onManagePresets: () -> Unit = {},
     initialLog: ChargingLogEntity? = null,
     onDismiss: () -> Unit,
     onSave: (
@@ -1595,6 +1684,7 @@ private fun AddChargeDialog(
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
+    val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val initialKey = initialLog?.id ?: -1L
     var startText by remember(initialKey) { mutableStateOf((initialLog?.startSocPct ?: 25).toString()) }
     var endText by remember(initialKey) { mutableStateOf((initialLog?.endSocPct ?: 100).toString()) }
@@ -1737,6 +1827,57 @@ private fun AddChargeDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.chargingPresetsLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    TextButton(
+                        onClick = onManagePresets,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(
+                            text = strings.managePresetsAction,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accentText
+                        )
+                    }
+                }
+                if (presets.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        presets.forEach { preset ->
+                            val resolvedTariff = preset.resolveTariff(defaultTariffIdr)
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = palette.background,
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.clickable {
+                                    tariffText = resolvedTariff.toString()
+                                    if (preset.locationLabel.isNotBlank()) {
+                                        locationLabelText = preset.locationLabel
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = "${preset.label} · ${Formatters.formatRupiah(resolvedTariff.toLong(), settings.language)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = palette.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = tariffText,
                     onValueChange = { tariffText = it.filter { ch -> ch.isDigit() }.take(7) },
@@ -1777,7 +1918,7 @@ private fun AddChargeDialog(
                                     pinnedLat = null
                                     pinnedLng = null
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -1811,7 +1952,7 @@ private fun AddChargeDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "${String.format(Locale.US, "%.2f kWh", effectiveKwh)} · ${Formatters.formatRupiah(estCost)} · Odo ${Formatters.formatOdometerKm(currentOdometerKm)} km",
+                    text = "${Formatters.formatDecimal(effectiveKwh, 2, settings.language)} kWh · ${Formatters.formatRupiah(estCost, settings.language)} · Odo ${Formatters.formatOdometerKm(currentOdometerKm, settings.language)} km",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.accentText
                 )

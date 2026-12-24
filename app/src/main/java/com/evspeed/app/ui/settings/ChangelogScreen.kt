@@ -262,6 +262,14 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.4.5",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.NEW, "Charging Analytics & Smart-Plug Efficiency", "Added This Month/All Time charging summary with avg Rp/kWh, wall-to-battery efficiency, charging loss estimate, and editable petrol comparison baseline."),
+                    ChangelogEntry(ChangelogBadgeType.NEW, "Editable Charging Presets & Odometer Display", "Added quick-pick tariff & location presets (Home PLN, Office Free, SPKLU) without overwriting the global PLN tariff, plus odometer on each charging log row."),
+                    ChangelogEntry(ChangelogBadgeType.NEW, "Battery Cycles (EFC) & Charge-Time Calculator", "Added per-bike battery chemistry, rated cycles, initial cycles, charger wattage, EFC/SOH estimate card, and in-screen charge-time estimator (no background alarms).")
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.4.4",
                 items = listOf(
                     ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Cross-Tab UI/UX Cleanup & Contrast", "Added WCAG AA text contrast tokens, restructured Settings into 5 clear groups, raised tap targets, and improved dark-mode map dimming."),
@@ -587,6 +595,14 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.4.5",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.NEW, "Analitik Cas & Efisiensi Smart Plug", "Menambah ringkasan cas Bulan Ini/Semua Waktu berisi rata-rata Rp/kWh, efisiensi charger dari smart plug, estimasi rugi daya, dan acuan bensin yang bisa diubah."),
+                ChangelogEntry(ChangelogBadgeType.NEW, "Preset Cas & Odometer di Riwayat Cas", "Menambah preset cepat tarif & lokasi (Rumah PLN, Kantor Gratis, SPKLU) yang bisa ditambah/edit/hapus tanpa menimpa tarif PLN global, serta odometer di tiap baris log cas."),
+                ChangelogEntry(ChangelogBadgeType.NEW, "Siklus Baterai (EFC) & Kalkulator Waktu Cas", "Menambah kimia baterai, rating siklus, siklus awal, daya charger per motor, kartu estimasi kesehatan baterai, dan kalkulator waktu cas di layar (tanpa alarm latar).")
+            )
+        ),
         ReleaseChangelog(
             version = "1.4.4",
             items = listOf(

@@ -67,6 +67,7 @@ import com.evspeed.app.data.TripEntity
 import com.evspeed.app.share.CsvExporter
 import com.evspeed.app.tracking.EvRangeMath
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.components.PetrolBaselineDialog
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
 import com.evspeed.app.ui.theme.TabularMetricStyle
@@ -267,6 +268,8 @@ fun HistoryScreen(
                     avgWhPerKm = activeBike?.avgWhPerKm ?: settings.avgWhPerKm,
                     capacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh,
                     tariffIdrPerKwh = settings.electricityTariffIdr,
+                    petrolKmPerLiter = settings.petrolKmPerLiter,
+                    petrolPriceIdrPerLiter = settings.petrolPriceIdrPerLiter,
                     language = settings.language,
                     selectedPeriod = selectedPeriod,
                     onPeriodChange = { selectedPeriod = it },
@@ -395,6 +398,8 @@ private fun AnalyticsSection(
     avgWhPerKm: Double,
     capacityWh: Double,
     tariffIdrPerKwh: Int,
+    petrolKmPerLiter: Double,
+    petrolPriceIdrPerLiter: Long,
     language: AppLanguage,
     selectedPeriod: Int,
     onPeriodChange: (Int) -> Unit,
@@ -403,6 +408,7 @@ private fun AnalyticsSection(
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     val isEnglish = language == AppLanguage.EN
+    var showPetrolBaselineDialog by remember { mutableStateOf(false) }
 
     val zone = remember { ZoneId.systemDefault() }
     val nowZdt = remember(todayEpochDay) { ZonedDateTime.now(zone) }
@@ -448,17 +454,19 @@ private fun AnalyticsSection(
             tariffIdrPerKwh = tariffIdrPerKwh
         )
     }
-    val savings = remember(periodKm, estimatedEvCostIdr) {
+    val savings = remember(periodKm, estimatedEvCostIdr, petrolKmPerLiter, petrolPriceIdrPerLiter) {
         EvRangeMath.calculateEvVsPetrolSavings(
             totalDistanceKm = periodKm,
-            totalChargingCostIdr = estimatedEvCostIdr
+            totalChargingCostIdr = estimatedEvCostIdr,
+            petrolKmPerLiter = petrolKmPerLiter,
+            petrolPriceIdrPerLiter = petrolPriceIdrPerLiter
         )
     }
-    val co2SavedKg = remember(periodKm) {
-        EvRangeMath.estimateCo2SavedKg(periodKm)
+    val co2SavedKg = remember(periodKm, petrolKmPerLiter) {
+        EvRangeMath.estimateCo2SavedKg(periodKm, petrolKmPerLiter = petrolKmPerLiter)
     }
-    val petrolLitersSaved = remember(periodKm) {
-        if (periodKm > 0.0) periodKm / 45.0 else 0.0
+    val petrolLitersSaved = remember(periodKm, petrolKmPerLiter) {
+        if (periodKm > 0.0 && petrolKmPerLiter > 0.0) periodKm / petrolKmPerLiter else 0.0
     }
 
     val weeklyKm = remember(trips, nowZdt) {
@@ -598,11 +606,34 @@ private fun AnalyticsSection(
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textPrimary
                 )
-                Text(
-                    text = strings.petrolRefFootnote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val dynamicRefText = if (isEnglish) {
+                        "Ref. petrol ${Formatters.formatRupiah(petrolPriceIdrPerLiter, language)}/L (${Formatters.formatDecimalInput(petrolKmPerLiter)} km/L) · EV cost based on distance & tariff"
+                    } else {
+                        "Ref. bensin ${Formatters.formatRupiah(petrolPriceIdrPerLiter, language)}/L (${Formatters.formatDecimalInput(petrolKmPerLiter)} km/L) · biaya EV berdasar jarak & tarif PLN"
+                    }
+                    Text(
+                        text = dynamicRefText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { showPetrolBaselineDialog = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(
+                            text = strings.editBaselineAction,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accentText
+                        )
+                    }
+                }
             }
         }
 
@@ -858,6 +889,18 @@ private fun AnalyticsSection(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    if (showPetrolBaselineDialog) {
+        PetrolBaselineDialog(
+            initialKmPerLiter = petrolKmPerLiter,
+            initialPriceIdrPerLiter = petrolPriceIdrPerLiter,
+            onDismiss = { showPetrolBaselineDialog = false },
+            onSave = { kmL, price ->
+                showPetrolBaselineDialog = false
+                AppPreferences.setPetrolBaseline(kmL, price)
+            }
+        )
     }
 }
 

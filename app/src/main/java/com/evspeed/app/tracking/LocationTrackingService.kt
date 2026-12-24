@@ -56,6 +56,7 @@ class LocationTrackingService : Service() {
     private val passiveCallers = mutableSetOf<String>()
     private var isSavingTrip = false
     private var isRecording = false
+    private var recordingSessionId = 0L
     private var recordingStartMillis = 0L
     private var activeElapsedMillis = 0L
     private var lastTickElapsed = 0L
@@ -246,13 +247,23 @@ class LocationTrackingService : Service() {
     }
 
     private fun startPassiveListening(caller: String) {
-        passiveCallers.add(caller)
-        if (!hasLocationPermission()) {
-            TrackingRepository.updateState {
-                it.copy(gpsSignal = GpsSignalState.PERMISSION_REQUIRED)
+        if (!isCallerDesired(caller)) {
+            if (passiveCallers.isEmpty() && !isRecording && !isSavingTrip) {
+                stopSelf()
             }
             return
         }
+        if (!hasLocationPermission()) {
+            removeDesiredCaller(caller)
+            TrackingRepository.updateState {
+                it.copy(gpsSignal = GpsSignalState.PERMISSION_REQUIRED)
+            }
+            if (passiveCallers.isEmpty() && !isRecording && !isSavingTrip) {
+                stopSelf()
+            }
+            return
+        }
+        passiveCallers.add(caller)
         requestLocationUpdates(highFrequency = isRecording)
         if (!isRecording) {
             startPassiveStaleTicker()
@@ -260,6 +271,7 @@ class LocationTrackingService : Service() {
     }
 
     private fun stopPassiveIfIdle(caller: String) {
+        removeDesiredCaller(caller)
         passiveCallers.remove(caller)
         if (passiveCallers.isEmpty() && !isRecording && !isSavingTrip) {
             passiveTickerJob?.cancel()
@@ -330,12 +342,15 @@ class LocationTrackingService : Service() {
         activeStartSocPct = startSocPct
         activeBikeId = bikeId
         autoPauseTracker.reset()
+        recordingSessionId++
         isRecording = true
         passiveTickerJob?.cancel()
         speedFilter.reset(startTimeMillis = nowWall)
 
         if (startSocPct != null) {
-            AppPreferences.setLastSocPct(startSocPct)
+            if (bikeId == AppPreferences.settings.value.activeBikeId) {
+                AppPreferences.setLastSocPct(startSocPct)
+            }
             serviceScope.launch(Dispatchers.IO) {
                 val bikeDao = AppDatabase.getInstance(applicationContext).bikeDao()
                 bikeDao.getBikeByIdOnce(bikeId)?.let { bike ->
@@ -426,6 +441,7 @@ class LocationTrackingService : Service() {
 
         val recordedStartSoc = activeStartSocPct
         val tripBikeId = activeBikeId
+        val tripSessionId = recordingSessionId
         val tripStartMillis = recordingStartMillis
         activeStartSocPct = null
         autoPauseTracker.reset()
@@ -492,8 +508,10 @@ class LocationTrackingService : Service() {
                         capacityWh = capWh
                     )
                 }
-                if (computedEndSoc != null) {
-                    AppPreferences.setLastSocPct(computedEndSoc)
+                if (computedEndSoc != null && recordingSessionId == tripSessionId) {
+                    if (tripBikeId == AppPreferences.settings.value.activeBikeId) {
+                        AppPreferences.setLastSocPct(computedEndSoc)
+                    }
                     if (activeBike != null) {
                         bikeDao.updateBike(activeBike.copy(lastSocPct = computedEndSoc))
                     }
@@ -576,12 +594,22 @@ class LocationTrackingService : Service() {
                     0f
                 }
 
+                val prevPaused = TrackingRepository.uiState.value.isAutoPaused
+                val prevSpeed = TrackingRepository.uiState.value.currentSpeedKmh
+                val nextSpeed = if (isStaleGps) 0f else prevSpeed
                 TrackingRepository.updateState {
                     it.copy(
                         elapsedMillis = activeElapsedMillis,
                         isAutoPaused = isPaused,
                         avgSpeedKmh = avg,
                         currentSpeedKmh = if (isStaleGps) 0f else it.currentSpeedKmh
+                    )
+                }
+                if (isPaused != prevPaused || (isStaleGps && prevSpeed > 0f)) {
+                    updateNotification(
+                        speedKmh = nextSpeed,
+                        distanceMeters = dist,
+                        isAutoPaused = isPaused
                     )
                 }
             }
@@ -720,8 +748,22 @@ class LocationTrackingService : Service() {
 
         @Volatile
         private var activeInstance: LocationTrackingService? = null
+        private val desiredPassiveCallers = mutableSetOf<String>()
+
+        private fun addDesiredCaller(caller: String) {
+            synchronized(desiredPassiveCallers) { desiredPassiveCallers.add(caller) }
+        }
+
+        private fun removeDesiredCaller(caller: String) {
+            synchronized(desiredPassiveCallers) { desiredPassiveCallers.remove(caller) }
+        }
+
+        private fun isCallerDesired(caller: String): Boolean {
+            return synchronized(desiredPassiveCallers) { caller in desiredPassiveCallers }
+        }
 
         fun stopPassiveIfRunning(context: Context, caller: String = CALLER_PHONE) {
+            removeDesiredCaller(caller)
             val instance = activeInstance ?: return
             instance.serviceScope.launch {
                 instance.stopPassiveIfIdle(caller)
@@ -736,6 +778,18 @@ class LocationTrackingService : Service() {
             bikeId: Long? = null,
             caller: String? = null
         ) {
+            if (action == ACTION_START_RECORDING && foreground) {
+                val hasFine = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasFine) {
+                    throw SecurityException("Precise location permission missing")
+                }
+            }
+            if (action == ACTION_START_PASSIVE && caller != null) {
+                addDesiredCaller(caller)
+            }
             val intent = Intent(context, LocationTrackingService::class.java).apply {
                 this.action = action
                 if (startSocPct != null) {

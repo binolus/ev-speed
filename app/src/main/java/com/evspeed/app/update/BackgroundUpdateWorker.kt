@@ -85,6 +85,7 @@ class BackgroundUpdateWorker(
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_NAV_ROUTE, "settings")
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

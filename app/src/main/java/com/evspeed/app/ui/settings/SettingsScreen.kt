@@ -87,6 +87,7 @@ import com.evspeed.app.data.AppLanguage
 import com.evspeed.app.data.AppPreferences
 import com.evspeed.app.navigation.NavigationNotificationListener
 import com.evspeed.app.ui.Formatters
+import com.evspeed.app.ui.components.PetrolBaselineDialog
 import com.evspeed.app.ui.components.ReleaseNotesView
 import com.evspeed.app.ui.i18n.LocalAppStrings
 import com.evspeed.app.ui.theme.EvTheme
@@ -159,6 +160,7 @@ fun SettingsScreen(
     var isBackupBusy by remember { mutableStateOf(false) }
     var pendingRestorePayload by remember { mutableStateOf<BackupPayload?>(null) }
     var cockpitExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPetrolBaselineDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -198,7 +200,7 @@ fun SettingsScreen(
     }
 
     // Updater dialog state
-    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var isDownloadingApk by remember { mutableStateOf(false) }
@@ -429,6 +431,36 @@ fun SettingsScreen(
                                 onClick = { AppPreferences.setLowBatteryAlertPct(pct) },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                    }
+
+                    HorizontalDivider(color = palette.border, thickness = 1.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = strings.petrolBaselineTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "${Formatters.formatDecimalInput(settings.petrolKmPerLiter)} km/L · ${Formatters.formatRupiah(settings.petrolPriceIdrPerLiter, settings.language)}/L",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textSecondary
+                            )
+                        }
+                        TextButton(
+                            onClick = { showPetrolBaselineDialog = true },
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(strings.changeAction, color = palette.accentText)
                         }
                     }
                 }
@@ -1028,6 +1060,18 @@ fun SettingsScreen(
                 TextButton(onClick = { showUpdateDialog = false }) {
                     Text(strings.closeAction)
                 }
+            }
+        )
+    }
+
+    if (showPetrolBaselineDialog) {
+        PetrolBaselineDialog(
+            initialKmPerLiter = settings.petrolKmPerLiter,
+            initialPriceIdrPerLiter = settings.petrolPriceIdrPerLiter,
+            onDismiss = { showPetrolBaselineDialog = false },
+            onSave = { kmL, price ->
+                showPetrolBaselineDialog = false
+                AppPreferences.setPetrolBaseline(kmL, price)
             }
         )
     }

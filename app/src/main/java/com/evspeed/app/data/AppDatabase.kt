@@ -13,15 +13,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ServiceItemEntity::class,
         ServiceLogEntity::class,
         ChargingLogEntity::class,
+        ChargingPresetEntity::class,
         BikeEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun tripDao(): TripDao
     abstract fun serviceDao(): ServiceDao
     abstract fun chargingDao(): ChargingDao
+    abstract fun chargingPresetDao(): ChargingPresetDao
     abstract fun bikeDao(): BikeDao
 
     companion object {
@@ -143,6 +145,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `bikes` ADD COLUMN `batteryChemistry` TEXT NOT NULL DEFAULT 'NMC'")
+                db.execSQL("ALTER TABLE `bikes` ADD COLUMN `ratedCycles` INTEGER NOT NULL DEFAULT 800")
+                db.execSQL("ALTER TABLE `bikes` ADD COLUMN `initialBatteryCycles` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `bikes` ADD COLUMN `chargerWattage` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `charging_presets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `tariffIdrPerKwh` INTEGER NOT NULL,
+                        `usesDefaultTariff` INTEGER NOT NULL DEFAULT 0,
+                        `locationLabel` TEXT NOT NULL DEFAULT '',
+                        `sortOrder` INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -150,7 +173,15 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ev_speed.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
                     .build()
                     .also { instance = it }
             }

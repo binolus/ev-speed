@@ -87,25 +87,32 @@ object Formatters {
     /**
      * Parses numeric input allowing either dot or comma decimals, while rejecting
      * malformed strings like "12.3.4" or negatives when [allowNegative] is false.
+     * Three-digit fractional parts such as "0.500" or "1.250" are treated as decimals
+     * unless [allowThousands] is explicitly true (and never when the integer part is "0").
      */
-    fun parseFlexibleDouble(raw: String, allowNegative: Boolean = false): Double? {
+    fun parseFlexibleDouble(
+        raw: String,
+        allowNegative: Boolean = false,
+        allowThousands: Boolean = false
+    ): Double? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
         val dotCount = trimmed.count { it == '.' }
         val commaCount = trimmed.count { it == ',' }
         val normalized = when {
             dotCount == 1 && commaCount == 0 -> {
+                val beforeDot = trimmed.substringBefore('.')
                 val afterDot = trimmed.substringAfter('.')
-                if (afterDot.length == 3 && trimmed.substringBefore('.').length in 1..3 && trimmed.all { it.isDigit() || it == '.' }) {
-                    // Reject ambiguous thousands-like format such as "12.345" inside decimal inputs by treating as thousands integer
+                if (allowThousands && beforeDot != "0" && afterDot.length == 3 && beforeDot.length in 1..3 && trimmed.all { it.isDigit() || it == '.' }) {
                     trimmed.replace(".", "")
                 } else {
                     trimmed
                 }
             }
             commaCount == 1 && dotCount == 0 -> {
+                val beforeComma = trimmed.substringBefore(',')
                 val afterComma = trimmed.substringAfter(',')
-                if (afterComma.length == 3 && trimmed.substringBefore(',').length in 1..3 && trimmed.all { it.isDigit() || it == ',' }) {
+                if (allowThousands && beforeComma != "0" && afterComma.length == 3 && beforeComma.length in 1..3 && trimmed.all { it.isDigit() || it == ',' }) {
                     trimmed.replace(",", "")
                 } else {
                     trimmed.replace(',', '.')

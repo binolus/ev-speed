@@ -160,9 +160,10 @@ object UpdateDownloadManager {
 
     /** Removes leftover cached/downloaded update APKs on app startup after installation completes. */
     fun cleanupOldApks(context: Context) {
+        val cutoffMillis = System.currentTimeMillis() - (60L * 60L * 1000L)
         runCatching {
             File(context.cacheDir, UPDATES_SUBDIR).listFiles()?.forEach { file ->
-                if (file.name.endsWith(".apk", ignoreCase = true)) {
+                if (file.name.endsWith(".apk", ignoreCase = true) && file.lastModified() < cutoffMillis) {
                     file.delete()
                 }
             }
@@ -170,7 +171,7 @@ object UpdateDownloadManager {
             if (extBase != null) {
                 val extUpdates = File(extBase, UPDATES_SUBDIR)
                 extUpdates.listFiles()?.forEach { file ->
-                    if (file.name.endsWith(".apk", ignoreCase = true)) {
+                    if (file.name.endsWith(".apk", ignoreCase = true) && file.lastModified() < cutoffMillis) {
                         file.delete()
                     }
                 }

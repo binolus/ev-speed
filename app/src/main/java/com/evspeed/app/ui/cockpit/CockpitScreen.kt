@@ -819,7 +819,7 @@ private fun CockpitHeader(
                     Text(
                         text = activeBike.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent,
+                        color = palette.accentText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1193,7 +1193,7 @@ private fun TripAndBatteryFooter(
                     Text(
                         text = "${strings.rangeEstLabel} ~${remainingRangeKm.roundToInt()} km",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = palette.accent,
+                        color = palette.accentText,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -1432,7 +1432,7 @@ private fun BatterySocSliderDialog(
                     Text(
                         text = "$socInt%",
                         style = TabularMetricStyle.copy(fontSize = 26.sp),
-                        color = palette.accent
+                        color = palette.accentText
                     )
                     Text(
                         text = "${strings.rangeEstLabel}: ${estRange.roundToInt()} km (${avgWhPerKm.roundToInt()} Wh/km)",
@@ -1492,12 +1492,12 @@ private fun BatterySocSliderDialog(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(36.dp)
+                                    .height(44.dp)
                             ) {
                                 Text(
                                     text = "$preset%",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = if (socInt == preset) palette.accent else palette.textPrimary
+                                    color = if (socInt == preset) palette.accentText else palette.textPrimary
                                 )
                             }
                         }
@@ -1507,7 +1507,7 @@ private fun BatterySocSliderDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(socInt) }) {
-                Text(confirmLabel, color = palette.accent)
+                Text(confirmLabel, color = palette.accentText)
             }
         },
         dismissButton = {
@@ -1781,7 +1781,7 @@ private fun PermissionCard(onGrantClick: () -> Unit) {
                 border = BorderStroke(1.dp, palette.accent),
                 modifier = Modifier.height(48.dp)
             ) {
-                Text(strings.grantLocationCta, color = palette.accent)
+                Text(strings.grantLocationCta, color = palette.accentText)
             }
         }
     }
@@ -1809,7 +1809,7 @@ private fun BackgroundLocationBanner(onOpenSettings: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             TextButton(onClick = onOpenSettings) {
-                Text(strings.settingsAction, color = palette.accent)
+                Text(strings.settingsAction, color = palette.accentText)
             }
         }
     }

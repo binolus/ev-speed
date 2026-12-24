@@ -222,36 +222,38 @@ object AvatarStorage {
         sourceUri: Uri,
         maxDim: Int = 1024
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val rotation = context.contentResolver.openInputStream(sourceUri)?.use { exifStream ->
-            runCatching {
-                when (ExifInterface(exifStream).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
+        runCatching {
+            val rotation = runCatching {
+                context.contentResolver.openInputStream(sourceUri)?.use { exifStream ->
+                    when (ExifInterface(exifStream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
             }.getOrDefault(0f)
-        } ?: 0f
 
-        val decoded = decodeSampledBitmap(context, sourceUri, maxDim) ?: return@withContext null
+            val decoded = decodeSampledBitmap(context, sourceUri, maxDim) ?: return@runCatching null
 
-        val oriented = if (rotation != 0f) {
-            val matrix = Matrix().apply { postRotate(rotation) }
-            val rotated = Bitmap.createBitmap(
-                decoded, 0, 0, decoded.width, decoded.height, matrix, true
-            )
-            if (rotated !== decoded) decoded.recycle()
-            rotated
-        } else {
-            decoded
-        }
+            val oriented = if (rotation != 0f) {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                val rotated = Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, matrix, true
+                )
+                if (rotated !== decoded) decoded.recycle()
+                rotated
+            } else {
+                decoded
+            }
 
-        val scaled = scaleDownIfNeeded(oriented, maxDim)
-        if (scaled !== oriented) oriented.recycle()
-        scaled
+            val scaled = scaleDownIfNeeded(oriented, maxDim)
+            if (scaled !== oriented) oriented.recycle()
+            scaled
+        }.getOrNull()
     }
 
     suspend fun saveCroppedImage(

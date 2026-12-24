@@ -1,5 +1,7 @@
 package com.evspeed.app.tracking
 
+import com.evspeed.app.data.ChargingLogEntity
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -22,8 +24,10 @@ object EvRangeMath {
         capacityWh: Double
     ): Int {
         val clampedStart = startSocPct.coerceIn(0, 100)
+        if (!capacityWh.isFinite() || !distanceKm.isFinite() || !whPerKm.isFinite()) return clampedStart
         if (capacityWh <= 0.0 || distanceKm <= 0.0 || whPerKm <= 0.0) return clampedStart
         val usedPct = (estimateEnergyUsedWh(distanceKm, whPerKm) / capacityWh) * 100.0
+        if (!usedPct.isFinite()) return clampedStart
         return (clampedStart - usedPct).roundToInt().coerceIn(0, 100)
     }
 
@@ -32,9 +36,9 @@ object EvRangeMath {
         whPerKm: Double,
         capacityWh: Double
     ): Double {
-        if (whPerKm <= 0.0 || capacityWh <= 0.0) return 0.0
+        if (!whPerKm.isFinite() || !capacityWh.isFinite() || whPerKm <= 0.0 || capacityWh <= 0.0) return 0.0
         val usableWh = capacityWh * (currentSocPct.coerceIn(0, 100) / 100.0)
-        return usableWh / whPerKm
+        return (usableWh / whPerKm).takeIf { it.isFinite() } ?: 0.0
     }
 
     fun calculateChargeKwh(
@@ -42,7 +46,7 @@ object EvRangeMath {
         endSocPct: Int,
         capacityWh: Double
     ): Double {
-        if (capacityWh <= 0.0) return 0.0
+        if (!capacityWh.isFinite() || capacityWh <= 0.0) return 0.0
         val start = startSocPct.coerceIn(0, 100)
         val end = endSocPct.coerceIn(0, 100)
         if (end <= start) return 0.0
@@ -61,8 +65,9 @@ object EvRangeMath {
     }
 
     fun estimatePanelSpeedKmh(gpsKmh: Float, panelRefKmh: Float, gpsRefKmh: Float): Float? {
-        if (!gpsKmh.isFinite() || gpsKmh < 0f || panelRefKmh <= 0f || gpsRefKmh <= 0f) return null
-        return gpsKmh * (panelRefKmh / gpsRefKmh)
+        if (!gpsKmh.isFinite() || !panelRefKmh.isFinite() || !gpsRefKmh.isFinite()) return null
+        if (gpsKmh < 0f || panelRefKmh <= 0f || gpsRefKmh <= 0f) return null
+        return (gpsKmh * (panelRefKmh / gpsRefKmh)).takeIf { it.isFinite() }
     }
 
     /**
@@ -102,7 +107,8 @@ object EvRangeMath {
     ): EvSavingsSummary {
         val safeDist = if (totalDistanceKm.isFinite() && totalDistanceKm > 0.0) totalDistanceKm else 0.0
         val safeEvCost = totalChargingCostIdr.coerceAtLeast(0L)
-        val petrolPerKm = if (petrolKmPerLiter > 0.0) (petrolPriceIdrPerLiter / petrolKmPerLiter) else 0.0
+        val safePrice = petrolPriceIdrPerLiter.coerceAtLeast(0L)
+        val petrolPerKm = if (petrolKmPerLiter.isFinite() && petrolKmPerLiter > 0.0) (safePrice / petrolKmPerLiter) else 0.0
         val petrolTotal = (safeDist * petrolPerKm).roundToLong()
         val evPerKm = if (safeDist > 0.0) (safeEvCost / safeDist).roundToLong() else 0L
         return EvSavingsSummary(
@@ -150,6 +156,13 @@ object EvRangeMath {
         tripActualWhKm: Double,
         tripDistanceKm: Double
     ): Double {
+        if (!tripActualWhKm.isFinite()) {
+            return if (currentBaselineWhKm.isFinite() && currentBaselineWhKm in 8.0..80.0) {
+                currentBaselineWhKm
+            } else {
+                24.0
+            }
+        }
         val safeTrip = tripActualWhKm.coerceIn(8.0, 80.0)
         if (!currentBaselineWhKm.isFinite() || currentBaselineWhKm !in 8.0..80.0) {
             return safeTrip
@@ -182,7 +195,8 @@ object EvRangeMath {
         petrolKmPerLiter: Double = 45.0,
         kgCo2PerLiterPetrol: Double = 2.31
     ): Double {
-        if (!distanceKm.isFinite() || distanceKm <= 0.0 || petrolKmPerLiter <= 0.0) return 0.0
+        if (!distanceKm.isFinite() || !petrolKmPerLiter.isFinite() || !kgCo2PerLiterPetrol.isFinite()) return 0.0
+        if (distanceKm <= 0.0 || petrolKmPerLiter <= 0.0 || kgCo2PerLiterPetrol <= 0.0) return 0.0
         return (distanceKm / petrolKmPerLiter) * kgCo2PerLiterPetrol
     }
 
@@ -200,4 +214,144 @@ object EvRangeMath {
         }
         return if (totalDist > 0.0) weightedSum / totalDist else null
     }
+
+    data class ChargingAnalyticsSummary(
+        val sessionCount: Int,
+        val totalEnergyKwh: Double,
+        val totalCostIdr: Long,
+        val avgTariffIdrPerKwh: Long,
+        val smartPlugSessionCount: Int,
+        val chargerEfficiencyPct: Double?,
+        val totalLossKwh: Double?
+    )
+
+    /**
+     * Summarizes charging logs and calculates charger wall-to-battery efficiency
+     * strictly from sessions whose logged energy differs from the theoretical SOC-delta estimate
+     * (i.e. manual smart-plug / wall-meter readings).
+     */
+    fun computeChargingAnalytics(
+        logs: List<ChargingLogEntity>,
+        capacityWh: Double
+    ): ChargingAnalyticsSummary {
+        var totalKwh = 0.0
+        var totalCost = 0L
+        var measuredCount = 0
+        var measuredBatteryWh = 0.0
+        var measuredWallWh = 0.0
+
+        val safeCap = if (capacityWh.isFinite() && capacityWh > 0.0) capacityWh else 0.0
+
+        for (log in logs) {
+            val kwh = if (log.energyKwh.isFinite() && log.energyKwh > 0.0) log.energyKwh else 0.0
+            totalKwh += kwh
+            totalCost += log.costIdr.coerceAtLeast(0L)
+
+            val deltaSoc = (log.endSocPct.coerceIn(0, 100) - log.startSocPct.coerceIn(0, 100)).coerceAtLeast(0)
+            if (safeCap > 0.0 && deltaSoc > 0 && kwh > 0.0) {
+                val theoKwh = (safeCap * (deltaSoc / 100.0)) / 1000.0
+                if (theoKwh > 0.0 && abs(kwh - theoKwh) > 0.05) {
+                    measuredCount++
+                    measuredBatteryWh += theoKwh * 1000.0
+                    measuredWallWh += kwh * 1000.0
+                }
+            }
+        }
+
+        val avgTariff = if (totalKwh > 0.0) (totalCost / totalKwh).roundToLong().coerceAtLeast(0L) else 0L
+        val effPct = if (measuredCount > 0 && measuredWallWh > 0.0) {
+            ((measuredBatteryWh / measuredWallWh) * 100.0).takeIf { it.isFinite() }?.coerceIn(1.0, 150.0)
+        } else null
+        val lossKwh = if (measuredCount > 0 && measuredWallWh > 0.0) {
+            ((measuredWallWh - measuredBatteryWh) / 1000.0).takeIf { it.isFinite() }
+        } else null
+
+        return ChargingAnalyticsSummary(
+            sessionCount = logs.size,
+            totalEnergyKwh = totalKwh,
+            totalCostIdr = totalCost,
+            avgTariffIdrPerKwh = avgTariff,
+            smartPlugSessionCount = measuredCount,
+            chargerEfficiencyPct = effPct,
+            totalLossKwh = lossKwh
+        )
+    }
+
+    /**
+     * Computes Equivalent Full Cycles (EFC) = initialCycles + cumulative positive SOC deltas / 100.
+     */
+    fun computeEquivalentFullCycles(
+        initialCycles: Double,
+        logs: List<ChargingLogEntity>
+    ): Double {
+        val base = if (initialCycles.isFinite() && initialCycles > 0.0) initialCycles else 0.0
+        var addedSocPct = 0
+        for (log in logs) {
+            addedSocPct += (log.endSocPct.coerceIn(0, 100) - log.startSocPct.coerceIn(0, 100)).coerceAtLeast(0)
+        }
+        return base + (addedSocPct / 100.0)
+    }
+
+    /**
+     * Transparent linear SOH estimate based on rated cycle life to 80% remaining capacity.
+     */
+    fun estimateBatteryHealthPct(
+        equivalentFullCycles: Double,
+        ratedCycles: Int
+    ): Double {
+        if (!equivalentFullCycles.isFinite() || equivalentFullCycles <= 0.0) return 100.0
+        val safeRated = ratedCycles.coerceIn(100, 10_000)
+        val degradationPct = (equivalentFullCycles / safeRated.toDouble()) * 20.0
+        return (100.0 - degradationPct).coerceIn(0.0, 100.0)
+    }
+
+    data class ChargeTimeEstimate(
+        val currentSocPct: Int,
+        val targetSocPct: Int,
+        val batteryKwhNeeded: Double,
+        val estimatedWallKwh: Double,
+        val durationMinutes: Int,
+        val estimatedCostIdr: Long
+    )
+
+    /**
+     * Estimates charge duration, wall kWh, and IDR cost from [currentSocPct] to [targetSocPct].
+     */
+    fun estimateChargeTime(
+        currentSocPct: Int,
+        targetSocPct: Int,
+        capacityWh: Double,
+        chargerWattage: Int,
+        tariffIdrPerKwh: Int,
+        efficiencyFraction: Double = DEFAULT_CHARGER_EFFICIENCY
+    ): ChargeTimeEstimate {
+        val cur = currentSocPct.coerceIn(0, 100)
+        val target = targetSocPct.coerceIn(0, 100)
+        if (target <= cur || !capacityWh.isFinite() || capacityWh <= 0.0 || chargerWattage <= 0) {
+            return ChargeTimeEstimate(
+                currentSocPct = cur,
+                targetSocPct = target,
+                batteryKwhNeeded = 0.0,
+                estimatedWallKwh = 0.0,
+                durationMinutes = 0,
+                estimatedCostIdr = 0L
+            )
+        }
+        val eff = if (efficiencyFraction.isFinite()) efficiencyFraction.coerceIn(0.60, 0.98) else DEFAULT_CHARGER_EFFICIENCY
+        val batWh = capacityWh * ((target - cur) / 100.0)
+        val wallWh = batWh / eff
+        val wallKwh = wallWh / 1000.0
+        val durationMin = ((wallWh / chargerWattage.toDouble()) * 60.0).roundToInt().coerceAtLeast(1)
+        val cost = calculateChargeCostIdr(wallKwh, tariffIdrPerKwh)
+        return ChargeTimeEstimate(
+            currentSocPct = cur,
+            targetSocPct = target,
+            batteryKwhNeeded = batWh / 1000.0,
+            estimatedWallKwh = wallKwh,
+            durationMinutes = durationMin,
+            estimatedCostIdr = cost
+        )
+    }
+
+    const val DEFAULT_CHARGER_EFFICIENCY = 0.85
 }

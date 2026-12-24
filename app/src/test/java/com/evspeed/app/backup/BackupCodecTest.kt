@@ -1,5 +1,7 @@
 package com.evspeed.app.backup
 
+import com.evspeed.app.data.BikeEntity
+import com.evspeed.app.data.ChargingPresetEntity
 import com.evspeed.app.data.ServiceItemEntity
 import com.evspeed.app.data.ServiceLogEntity
 import com.evspeed.app.data.TripEntity
@@ -164,5 +166,60 @@ class BackupCodecTest {
         val decoded = BackupCodec.decode(BackupCodec.encode(original))
         assertEquals(1_800_000_000_000L, decoded.riderSimExpiryMillis)
         assertEquals(true, decoded.trips[0].whKmCalibrated)
+    }
+
+    @Test
+    fun `round trip preserves v145 petrol baseline bike battery fields and charging presets`() {
+        val original = BackupPayload(
+            exportedAtMillis = 1_700_000_500_000L,
+            appVersion = "1.4.5",
+            baseOdometerKm = 100.0,
+            isDarkTheme = true,
+            githubRepo = "binolus/ev-speed",
+            petrolKmPerLiter = 38.5,
+            petrolPriceIdrPerLiter = 13_500L,
+            bikes = listOf(
+                BikeEntity(
+                    id = 1L,
+                    name = "EV Test",
+                    batteryChemistry = BikeEntity.BATTERY_CHEM_LFP,
+                    ratedCycles = 2500,
+                    initialBatteryCycles = 42.5,
+                    chargerWattage = 840
+                )
+            ),
+            chargingPresets = listOf(
+                ChargingPresetEntity(
+                    id = 1L,
+                    label = "Home PLN",
+                    tariffIdrPerKwh = 1699,
+                    usesDefaultTariff = true,
+                    locationLabel = "Home",
+                    sortOrder = 0
+                ),
+                ChargingPresetEntity(
+                    id = 2L,
+                    label = "Office Free",
+                    tariffIdrPerKwh = 0,
+                    usesDefaultTariff = false,
+                    locationLabel = "Office",
+                    sortOrder = 1
+                )
+            ),
+            trips = emptyList(),
+            serviceItems = emptyList(),
+            serviceLogs = emptyList()
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+        assertEquals(38.5, decoded.petrolKmPerLiter, 0.001)
+        assertEquals(13_500L, decoded.petrolPriceIdrPerLiter)
+        assertEquals(BikeEntity.BATTERY_CHEM_LFP, decoded.bikes[0].batteryChemistry)
+        assertEquals(2500, decoded.bikes[0].ratedCycles)
+        assertEquals(42.5, decoded.bikes[0].initialBatteryCycles, 0.001)
+        assertEquals(840, decoded.bikes[0].chargerWattage)
+        assertEquals(2, decoded.chargingPresets.size)
+        assertEquals(true, decoded.chargingPresets[0].usesDefaultTariff)
+        assertEquals(0, decoded.chargingPresets[1].tariffIdrPerKwh)
+        assertEquals(true, decoded.hasChargingPresets)
     }
 }

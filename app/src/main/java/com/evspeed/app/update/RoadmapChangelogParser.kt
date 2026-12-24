@@ -26,7 +26,7 @@ data class ReleaseChangelog(
 object RoadmapChangelogParser {
 
     private val headerRegex = Regex(
-        pattern = "^##\\s+v([^:\\s(]+)(?:\\s*\\(([^)]*)\\))?(?::\\s*(.*))?$",
+        pattern = "^##\\s+v([^:(]+?)(?:\\s*\\(([^)]*)\\))?(?::\\s*(.*))?$",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
