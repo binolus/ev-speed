@@ -175,6 +175,27 @@ object Formatters {
             .format(timeOnlyFmt)
     }
 
+    fun formatTimeRange(
+        startMillis: Long,
+        endMillis: Long,
+        language: AppLanguage = AppPreferences.settings.value.language
+    ): String {
+        val start = formatTimeOnly(startMillis, language)
+        if (endMillis <= 0L || endMillis < startMillis) return start
+        val end = formatTimeOnly(endMillis, language)
+        return "$start–$end"
+    }
+
+    fun formatDateTimeRange(
+        startMillis: Long,
+        endMillis: Long,
+        language: AppLanguage = AppPreferences.settings.value.language
+    ): String {
+        val date = formatDateOnly(startMillis, language)
+        val range = formatTimeRange(startMillis, endMillis, language)
+        return "$date, $range"
+    }
+
     fun formatRupiah(
         amount: Long,
         language: AppLanguage = AppPreferences.settings.value.language

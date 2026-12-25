@@ -305,9 +305,20 @@ fun TripDetailScreen(
                 } else {
                     ""
                 }
+                val tripActualWhKm = EvRangeMath.calculateActualWhPerKm(
+                    distanceKm = currentTrip.distanceMeters / 1000.0,
+                    startSocPct = currentTrip.startSocPct,
+                    endSocPct = currentTrip.endSocPct,
+                    capacityWh = bike?.batteryCapacityWh ?: settings.batteryCapacityWh
+                )
+                val whKmSummary = if (tripActualWhKm != null) {
+                    " · ${Formatters.formatDecimal(tripActualWhKm, 1, settings.language)} Wh/km"
+                } else {
+                    ""
+                }
                 Text(
-                    text = "${Formatters.formatDateTime(currentTrip.startedAtMillis, settings.language)}$socSummary",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "${Formatters.formatDateTimeRange(currentTrip.startedAtMillis, currentTrip.endedAtMillis, settings.language)}$socSummary$whKmSummary",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textSecondary
                 )
             }
@@ -318,7 +329,7 @@ fun TripDetailScreen(
             ) {
                 DetailMetricCard(
                     label = strings.distanceLabel,
-                    value = "${Formatters.formatDistanceKm(currentTrip.distanceMeters)} km",
+                    value = "${Formatters.formatDistanceKm(currentTrip.distanceMeters, settings.language)} km",
                     highlight = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -336,7 +347,7 @@ fun TripDetailScreen(
             ) {
                 DetailMetricCard(
                     label = strings.averageLabel,
-                    value = "${Formatters.formatSpeedOneDecimal(currentTrip.avgSpeedKmh)} ${strings.speedUnit}",
+                    value = "${Formatters.formatSpeedOneDecimal(currentTrip.avgSpeedKmh, settings.language)} ${strings.speedUnit}",
                     highlight = false,
                     modifier = Modifier.weight(1f)
                 )

@@ -251,3 +251,10 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **Backward-Compatible Schema & Backup (`AppDatabase.kt`, `BackupManager.kt`, `BackupCodec.kt`, `BackupMerger.kt`):**
   - Add Room migration for the new per-bike battery fields (`batteryChemistry`, `ratedCycles`, `initialBatteryCycles`, `chargerWattage`) and editable charging presets.
   - Export/import all new fields and the custom petrol baseline in `.json` backups (both `Replace` and `Merge` modes) with safe defaults when restoring older backup files.
+
+---
+
+## v1.4.6 (Completed): Trip Start-End Time & Per-Trip Wh/km
+- **History & Trip Detail Enhancements (`HistoryScreen.kt`, `TripDetailScreen.kt`, `Formatters.kt`):**
+  - Display exact start and end times (`HH:mm–HH:mm`) on each trip row in Ride History and in the Trip Detail subtitle header.
+  - Display each trip's actual 1-decimal `Wh/km` efficiency (computed strictly from that trip's SOC drop and GPS distance, omitted when `< 1 km`, `0%` drop, or outside `8–80 Wh/km`) as a dedicated chip in History and in Trip Detail.

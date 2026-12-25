@@ -262,6 +262,12 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.4.6",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Trip Start-End Time & Per-Trip Wh/km", "History rows and Trip Detail now display exact start-to-end times (HH:mm–HH:mm) and each trip's actual 1-decimal Wh/km computed from its own SOC drop and distance.")
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.4.5",
                 items = listOf(
                     ChangelogEntry(ChangelogBadgeType.NEW, "Charging Analytics & Smart-Plug Efficiency", "Added This Month/All Time charging summary with avg Rp/kWh, wall-to-battery efficiency, charging loss estimate, and editable petrol comparison baseline."),
@@ -595,6 +601,12 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.4.6",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Waktu Mulai-Selesai & Wh/km Per Trip", "Daftar Riwayat dan Detail Rute kini menampilkan jam mulai hingga selesai (HH:mm–HH:mm) serta konsumsi Wh/km 1 desimal khusus trip tersebut dari penurunan baterai dan jaraknya.")
+            )
+        ),
         ReleaseChangelog(
             version = "1.4.5",
             items = listOf(

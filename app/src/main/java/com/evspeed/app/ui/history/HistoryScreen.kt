@@ -280,11 +280,13 @@ fun HistoryScreen(
             if (trips.isEmpty()) {
                 HistorySummaryCard(
                     totalDistanceMeters = totalDistanceMeters,
-                    tripCount = trips.size
+                    tripCount = trips.size,
+                    language = settings.language
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 EmptyHistoryState(onGoToCockpit = onGoToCockpit)
             } else {
+                val activeCapacityWh = activeBike?.batteryCapacityWh ?: settings.batteryCapacityWh
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -293,12 +295,13 @@ fun HistoryScreen(
                     item(key = "summary") {
                         HistorySummaryCard(
                             totalDistanceMeters = totalDistanceMeters,
-                            tripCount = trips.size
+                            tripCount = trips.size,
+                            language = settings.language
                         )
                     }
                     items(dateGroups, key = { "group_${it.dateKey}" }) { group ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            DateGroupHeader(group = group)
+                            DateGroupHeader(group = group, language = settings.language)
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
                                 color = palette.surface,
@@ -310,6 +313,7 @@ fun HistoryScreen(
                                         TripRowItem(
                                             trip = trip,
                                             tripNumber = group.trips.size - index,
+                                            capacityWh = activeCapacityWh,
                                             language = settings.language,
                                             onClick = { onOpenTrip(trip.id) }
                                         )
@@ -334,7 +338,8 @@ fun HistoryScreen(
 @Composable
 private fun HistorySummaryCard(
     totalDistanceMeters: Double,
-    tripCount: Int
+    tripCount: Int,
+    language: AppLanguage
 ) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
@@ -360,7 +365,7 @@ private fun HistorySummaryCard(
                     color = palette.textSecondary
                 )
                 Text(
-                    text = "${Formatters.formatDistanceKm(totalDistanceMeters)} km",
+                    text = "${Formatters.formatDistanceKm(totalDistanceMeters, language)} km",
                     style = TabularMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.textPrimary
                 )
@@ -905,7 +910,7 @@ private fun AnalyticsSection(
 }
 
 @Composable
-private fun DateGroupHeader(group: TripDateGroup) {
+private fun DateGroupHeader(group: TripDateGroup, language: AppLanguage) {
     val palette = EvTheme.colors
     val strings = LocalAppStrings.current
     Row(
@@ -924,7 +929,7 @@ private fun DateGroupHeader(group: TripDateGroup) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "${group.trips.size} ${if (group.trips.size == 1) "trip" else strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters)} km",
+            text = "${group.trips.size} ${if (group.trips.size == 1) "trip" else strings.tripCountUnit} · ${Formatters.formatDistanceKm(group.totalDistanceMeters, language)} km",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = palette.textSecondary,
             maxLines = 1,
@@ -938,6 +943,7 @@ private fun DateGroupHeader(group: TripDateGroup) {
 private fun TripRowItem(
     trip: TripEntity,
     tripNumber: Int,
+    capacityWh: Double,
     language: AppLanguage,
     onClick: () -> Unit
 ) {
@@ -945,6 +951,15 @@ private fun TripRowItem(
     val strings = LocalAppStrings.current
     val destPrefix = if (language == AppLanguage.EN) "To" else "Ke"
     val destLabel = compactDestinationLabel(trip.endAddress)
+    val tripActualWhKm = remember(trip.distanceMeters, trip.startSocPct, trip.endSocPct, capacityWh) {
+        val distKm = if (trip.distanceMeters.isFinite() && trip.distanceMeters > 0.0) trip.distanceMeters / 1000.0 else 0.0
+        EvRangeMath.calculateActualWhPerKm(
+            distanceKm = distKm,
+            startSocPct = trip.startSocPct,
+            endSocPct = trip.endSocPct,
+            capacityWh = capacityWh
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -969,7 +984,7 @@ private fun TripRowItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = Formatters.formatTimeOnly(trip.startedAtMillis, language),
+                        text = Formatters.formatTimeRange(trip.startedAtMillis, trip.endedAtMillis, language),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         color = palette.textPrimary
                     )
@@ -1015,6 +1030,12 @@ private fun TripRowItem(
             } else if (trip.endSocPct != null) {
                 HistoryMetricChip(
                     text = "${strings.batteryLabel} ${trip.endSocPct}%",
+                    textColor = palette.accentText
+                )
+            }
+            if (tripActualWhKm != null) {
+                HistoryMetricChip(
+                    text = "${Formatters.formatDecimal(tripActualWhKm, 1, language)} Wh/km",
                     textColor = palette.accentText
                 )
             }
