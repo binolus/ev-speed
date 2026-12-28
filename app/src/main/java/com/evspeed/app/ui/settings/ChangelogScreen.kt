@@ -262,6 +262,12 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.4.7",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "1% Stepper in Charge-Time Calculator", "Changed Current Battery -/+ buttons in Charge-Time Calculator from 5% to 1% increments for exact SOC input.")
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.4.6",
                 items = listOf(
                     ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Trip Start-End Time & Per-Trip Wh/km", "History rows and Trip Detail now display exact start-to-end times (HH:mm–HH:mm) and each trip's actual 1-decimal Wh/km computed from its own SOC drop and distance.")
@@ -601,6 +607,12 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.4.7",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Stepper 1% di Kalkulator Waktu Cas", "Mengubah tombol -/+ Baterai Saat Ini di Kalkulator Estimasi Waktu Cas dari kelipatan 5% menjadi 1% agar lebih presisi.")
+            )
+        ),
         ReleaseChangelog(
             version = "1.4.6",
             items = listOf(

@@ -258,3 +258,9 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 - **History & Trip Detail Enhancements (`HistoryScreen.kt`, `TripDetailScreen.kt`, `Formatters.kt`):**
   - Display exact start and end times (`HH:mm–HH:mm`) on each trip row in Ride History and in the Trip Detail subtitle header.
   - Display each trip's actual 1-decimal `Wh/km` efficiency (computed strictly from that trip's SOC drop and GPS distance, omitted when `< 1 km`, `0%` drop, or outside `8–80 Wh/km`) as a dedicated chip in History and in Trip Detail.
+
+---
+
+## v1.4.7 (Completed): Polish & UX Tweaks
+- **Charge-Time Calculator Stepper (`ChargingSections.kt`):**
+  - Change Current Battery `-` / `+` stepper buttons in **Charge-Time Calculator** from `5%` increments to `1%` increments (`-1%` / `+1%`) for exact SOC input.

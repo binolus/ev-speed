@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -411,16 +412,17 @@ internal fun ChargeTimeCalculatorCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { currentSoc = (currentSoc - 5).coerceAtLeast(0) },
+                        onClick = { currentSoc = (currentSoc - 1).coerceAtLeast(0) },
+                        enabled = currentSoc > 0,
                         shape = RoundedCornerShape(4.dp),
                         border = BorderStroke(1.dp, palette.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.textPrimary),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Remove,
-                            contentDescription = "-5%",
-                            tint = palette.textPrimary,
+                            contentDescription = "-1%",
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -432,16 +434,17 @@ internal fun ChargeTimeCalculatorCard(
                         modifier = Modifier.width(52.dp)
                     )
                     OutlinedButton(
-                        onClick = { currentSoc = (currentSoc + 5).coerceAtMost(99) },
+                        onClick = { currentSoc = (currentSoc + 1).coerceAtMost(99) },
+                        enabled = currentSoc < 99,
                         shape = RoundedCornerShape(4.dp),
                         border = BorderStroke(1.dp, palette.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.textPrimary),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "+5%",
-                            tint = palette.textPrimary,
+                            contentDescription = "+1%",
                             modifier = Modifier.size(16.dp)
                         )
                     }
