@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://binolus.loc.cc/ev-speed/</loc>
+    <lastmod>2026-12-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://binolus.loc.cc/ev-speed/screenshots/01_cockpit.png</image:loc>
+      <image:title>Cockpit Speedometer GPS EV Speed</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://binolus.loc.cc/ev-speed/screenshots/02_history.png</image:loc>
+      <image:title>Riwayat Perjalanan EV Speed</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://binolus.loc.cc/ev-speed/screenshots/03_service.png</image:loc>
+      <image:title>Buku Servis Motor Listrik EV Speed</image:title>
+    </image:image>
+  </url>
+</urlset>
