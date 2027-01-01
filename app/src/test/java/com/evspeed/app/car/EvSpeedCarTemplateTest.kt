@@ -2,7 +2,10 @@ package com.evspeed.app.car
 
 import androidx.car.app.model.CarIcon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EvSpeedCarTemplateTest {
@@ -73,5 +76,43 @@ class EvSpeedCarTemplateTest {
         assertEquals(2, tpl.actionStrip!!.actions.size)
         assertEquals(2, tpl.pane.actions.size)
         assertEquals(2, tpl.pane.rows.size)
+    }
+
+    @Test
+    fun `carDayNightController follows host transitions and manages manual override`() {
+        val dayStart = CarDayNightController(initialHostDark = false)
+        assertFalse(dayStart.isDark)
+        assertFalse(dayStart.hostDarkMode)
+        assertNull(dayStart.manualOverride)
+
+        val nightStart = CarDayNightController(initialHostDark = true)
+        assertTrue(nightStart.isDark)
+        assertTrue(nightStart.hostDarkMode)
+
+        // Tunnel transition: light -> dark -> light
+        assertTrue(dayStart.onHostDarkModeChanged(true))
+        assertTrue(dayStart.isDark)
+        assertTrue(dayStart.onHostDarkModeChanged(false))
+        assertFalse(dayStart.isDark)
+
+        // Manual override ignores redundant same-state host callbacks
+        assertTrue(dayStart.toggleManual())
+        assertTrue(dayStart.isDark)
+        assertEquals(true, dayStart.manualOverride)
+        assertFalse(dayStart.onHostDarkModeChanged(false))
+        assertTrue(dayStart.isDark)
+        assertEquals(true, dayStart.manualOverride)
+
+        // Real host transition clears manual override
+        assertTrue(dayStart.onHostDarkModeChanged(true))
+        assertTrue(dayStart.isDark)
+        assertNull(dayStart.manualOverride)
+
+        // Manual toggle away then back to host state clears override
+        assertFalse(dayStart.toggleManual())
+        assertEquals(false, dayStart.manualOverride)
+        assertTrue(dayStart.toggleManual())
+        assertTrue(dayStart.isDark)
+        assertNull(dayStart.manualOverride)
     }
 }

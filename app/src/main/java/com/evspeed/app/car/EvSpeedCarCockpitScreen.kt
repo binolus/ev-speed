@@ -67,10 +67,23 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
     private var latestTracking: TrackingUiState = TrackingRepository.uiState.value
     private var latestHud: NavigationHudState = NavigationHudRepository.state.value
     private var latestBike: BikeEntity? = null
+    private val themeController = CarDayNightController(initialHostDark = carContext.isDarkMode)
     private var lastTemplateRecording: Boolean = false
-    private var lastTemplateDark: Boolean = true
+    private var lastTemplateDark: Boolean = themeController.isDark
     private var lastTemplateLang: AppLanguage = AppLanguage.ID
     private var awaitingAareStopSync: Boolean = false
+
+    fun onHostDarkModeChanged(isHostDark: Boolean) {
+        val changed = themeController.onHostDarkModeChanged(isHostDark)
+        if (isScreenStarted) {
+            renderSurface()
+        }
+        val effectiveDark = themeController.isDark
+        if (changed || effectiveDark != lastTemplateDark) {
+            lastTemplateDark = effectiveDark
+            invalidate()
+        }
+    }
 
     init {
         lifecycle.addObserver(this)
@@ -162,12 +175,13 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                     renderSurface()
                 }
 
+                val effectiveDark = themeController.isDark
                 val templateChanged = snap.tracking.isRecording != lastTemplateRecording ||
-                    snap.settings.isDarkTheme != lastTemplateDark ||
+                    effectiveDark != lastTemplateDark ||
                     snap.settings.language != lastTemplateLang
                 if (templateChanged) {
                     lastTemplateRecording = snap.tracking.isRecording
-                    lastTemplateDark = snap.settings.isDarkTheme
+                    lastTemplateDark = effectiveDark
                     lastTemplateLang = snap.settings.language
                     invalidate()
                 }
@@ -177,6 +191,11 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
 
     override fun onStart(owner: LifecycleOwner) {
         isScreenStarted = true
+        val hostChanged = themeController.onHostDarkModeChanged(carContext.isDarkMode)
+        if (hostChanged || themeController.isDark != lastTemplateDark) {
+            lastTemplateDark = themeController.isDark
+            invalidate()
+        }
         if (hasLocationPermission()) {
             runCatching {
                 LocationTrackingService.sendAction(
@@ -215,7 +234,8 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
         val isEnglish = settings.language == AppLanguage.EN
         val isRecording = TrackingRepository.uiState.value.isRecording
 
-        val themeIcon = if (settings.isDarkTheme) lightModeIcon else darkModeIcon
+        val effectiveDark = themeController.isDark
+        val themeIcon = if (effectiveDark) lightModeIcon else darkModeIcon
 
         return buildNavigationTemplate(
             isRecording = isRecording,
@@ -224,7 +244,12 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
             stopIcon = stopIcon,
             onStartClick = { openStartSocScreen() },
             onStopClick = { stopRecording() },
-            onToggleTheme = { AppPreferences.setDarkTheme(!AppPreferences.settings.value.isDarkTheme) }
+            onToggleTheme = {
+                themeController.toggleManual()
+                lastTemplateDark = themeController.isDark
+                if (isScreenStarted) renderSurface()
+                invalidate()
+            }
         )
     }
 
@@ -337,7 +362,8 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                     tracking = latestTracking,
                     settings = settings,
                     activeBike = latestBike,
-                    navHud = latestHud
+                    navHud = latestHud,
+                    isDarkOverride = themeController.isDark
                 )
             } finally {
                 surface.unlockCanvasAndPost(canvas)
@@ -393,5 +419,29 @@ class EvSpeedCarCockpitScreen(carContext: CarContext) : Screen(carContext), Surf
                 .setActionStrip(stripBuilder.build())
                 .build()
         }
+    }
+}
+
+internal class CarDayNightController(initialHostDark: Boolean) {
+    var hostDarkMode: Boolean = initialHostDark
+        private set
+
+    var manualOverride: Boolean? = null
+        private set
+
+    val isDark: Boolean
+        get() = manualOverride ?: hostDarkMode
+
+    fun onHostDarkModeChanged(isHostDark: Boolean): Boolean {
+        if (isHostDark == hostDarkMode) return false
+        hostDarkMode = isHostDark
+        manualOverride = null
+        return true
+    }
+
+    fun toggleManual(): Boolean {
+        val next = !isDark
+        manualOverride = if (next == hostDarkMode) null else next
+        return next
     }
 }

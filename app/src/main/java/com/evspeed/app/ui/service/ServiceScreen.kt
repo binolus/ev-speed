@@ -708,6 +708,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             latestLng = currentTracking.lastLng,
             presets = chargingPresets,
             onManagePresets = { showManagePresetsDialog = true },
+            defaultStartSocPct = activeBike?.lastSocPct ?: settings.lastSocPct,
             onDismiss = { showAddChargeDialog = false },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
                 showAddChargeDialog = false
@@ -753,6 +754,7 @@ fun ServiceScreen(modifier: Modifier = Modifier) {
             latestLng = currentTracking.lastLng,
             presets = chargingPresets,
             onManagePresets = { showManagePresetsDialog = true },
+            defaultStartSocPct = editing.startSocPct,
             initialLog = editing,
             onDismiss = { chargeToEdit = null },
             onSave = { startSoc, endSoc, energyKwh, durationMin, tariff, notes, locationLabel, lat, lng ->
@@ -1668,6 +1670,7 @@ private fun AddChargeDialog(
     latestLng: Double?,
     presets: List<ChargingPresetEntity> = emptyList(),
     onManagePresets: () -> Unit = {},
+    defaultStartSocPct: Int = 25,
     initialLog: ChargingLogEntity? = null,
     onDismiss: () -> Unit,
     onSave: (
@@ -1686,8 +1689,10 @@ private fun AddChargeDialog(
     val strings = LocalAppStrings.current
     val settings by AppPreferences.settings.collectAsStateWithLifecycle()
     val initialKey = initialLog?.id ?: -1L
-    var startText by remember(initialKey) { mutableStateOf((initialLog?.startSocPct ?: 25).toString()) }
-    var endText by remember(initialKey) { mutableStateOf((initialLog?.endSocPct ?: 100).toString()) }
+    val seedStart = (initialLog?.startSocPct ?: defaultStartSocPct).coerceIn(0, 100)
+    val seedEnd = (initialLog?.endSocPct ?: 100).coerceIn(0, 100)
+    var startText by remember(initialKey) { mutableStateOf(seedStart.toString()) }
+    var endText by remember(initialKey) { mutableStateOf(seedEnd.toString()) }
     var isKwhManuallyEdited by remember(initialKey) {
         val manual = if (initialLog != null) {
             val est = EvRangeMath.calculateChargeKwh(initialLog.startSocPct, initialLog.endSocPct, capacityWh)
@@ -1696,7 +1701,7 @@ private fun AddChargeDialog(
         mutableStateOf(manual)
     }
     var kwhText by remember(initialKey) {
-        val seed = initialLog?.energyKwh ?: EvRangeMath.calculateChargeKwh(25, 100, capacityWh)
+        val seed = initialLog?.energyKwh ?: EvRangeMath.calculateChargeKwh(seedStart, seedEnd, capacityWh)
         mutableStateOf(String.format(Locale.US, "%.2f", seed))
     }
     var durationText by remember(initialKey) {

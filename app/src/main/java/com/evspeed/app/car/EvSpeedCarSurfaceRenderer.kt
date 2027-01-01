@@ -76,9 +76,10 @@ object EvSpeedCarSurfaceRenderer {
         tracking: TrackingUiState,
         settings: AppSettings,
         activeBike: BikeEntity?,
-        navHud: NavigationHudState
+        navHud: NavigationHudState,
+        isDarkOverride: Boolean? = null
     ) {
-        val isDark = settings.isDarkTheme
+        val isDark = isDarkOverride ?: settings.isDarkTheme
         val isEnglish = settings.language == AppLanguage.EN
 
         val bgColor = if (isDark) COLOR_BG_DARK else COLOR_BG_LIGHT

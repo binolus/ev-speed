@@ -262,6 +262,13 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     if (language == AppLanguage.EN) {
         return listOf(
             ReleaseChangelog(
+                version = "1.4.8",
+                items = listOf(
+                    ChangelogEntry(ChangelogBadgeType.FIX, "Android Auto / AARE Day-Night Auto-Sync", "AARE cockpit now follows the host Day/Night mode automatically across tunnels via onCarConfigurationChanged, while keeping the Sun/Moon button as an in-session manual override."),
+                    ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Log Charging Default Start Battery", "Start Battery (%) and initial estimated kWh in Log Charging Session now default to the active bike's last known SOC instead of 25%.")
+                )
+            ),
+            ReleaseChangelog(
                 version = "1.4.7",
                 items = listOf(
                     ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "1% Stepper in Charge-Time Calculator", "Changed Current Battery -/+ buttons in Charge-Time Calculator from 5% to 1% increments for exact SOC input.")
@@ -607,6 +614,13 @@ private fun buildChangelogData(language: AppLanguage): List<ReleaseChangelog> {
     }
 
     return listOf(
+        ReleaseChangelog(
+            version = "1.4.8",
+            items = listOf(
+                ChangelogEntry(ChangelogBadgeType.FIX, "Sinkronisasi Otomatis Siang/Malam Android Auto", "Kokpit AARE kini otomatis mengikuti mode siang/malam Android Auto saat keluar-masuk terowongan via onCarConfigurationChanged, sementara tombol Matahari/Bulan tetap bisa dipakai sebagai override manual selama sesi."),
+                ChangelogEntry(ChangelogBadgeType.IMPROVEMENT, "Baterai Awal Otomatis Saat Catat Cas", "Kolom Baterai Awal (%) dan estimasi awal kWh pada dialog Catat Pengisian Daya kini mengambil kondisi baterai terakhir motor aktif, bukan 25%.")
+            )
+        ),
         ReleaseChangelog(
             version = "1.4.7",
             items = listOf(

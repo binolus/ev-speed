@@ -264,3 +264,12 @@ This document tracks implemented releases and upcoming milestones for **EV Speed
 ## v1.4.7 (Completed): Polish & UX Tweaks
 - **Charge-Time Calculator Stepper (`ChargingSections.kt`):**
   - Change Current Battery `-` / `+` stepper buttons in **Charge-Time Calculator** from `5%` increments to `1%` increments (`-1%` / `+1%`) for exact SOC input.
+
+---
+
+## v1.4.8 (Completed): Android Auto / AARE Day-Night Auto-Sync & Charging UX
+- **AARE Day/Night Host Configuration Handling (`EvSpeedCarAppService.kt`, `EvSpeedCarCockpitScreen.kt`, `EvSpeedCarSurfaceRenderer.kt`):**
+  - Override `Session.onCarConfigurationChanged(newConfiguration)` so host Day/Night transitions (e.g., entering and exiting tunnels on Android Auto / AARE) immediately update `carContext.isDarkMode` and refresh both the Car surface and `ActionStrip` template (`renderSurface()` + `invalidate()`).
+  - Sync AARE cockpit theme automatically with `carContext.isDarkMode` by default, while keeping the top-right Sun/Moon button as an in-session manual override that resets automatically whenever the host Day/Night mode changes again.
+- **Log Charging Default Start Battery (`ServiceScreen.kt`):**
+  - Seed **Start Battery (%)** and initial auto-estimated `kWh` in `AddChargeDialog` from the active bike's last known battery SOC (`activeBike.lastSocPct` fallback `settings.lastSocPct`) instead of hardcoding `25%`.
